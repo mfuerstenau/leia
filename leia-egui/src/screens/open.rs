@@ -352,6 +352,7 @@ impl OpenScreen {
             arrows: true,
             pick: Some((Browse::Folder { create: false }, &picker)),
             machine: machine.as_deref(),
+            here: host.is_none(),
             ..PathLook::default()
         };
         let asked = self.path.show(ui, client, look);

@@ -771,3 +771,12 @@ Goal: leia's path browser (ADR 0156) without the three bugs issue #4 reports. Br
 - [x] Double clicks at the desktop's pace: `src/input.rs` takes Windows' `GetDoubleClickTime` or GNOME's `double-click` (else 0.5 s) as egui's `max_double_click_delay`, whose 0.3 s split them into two clicks; a table test with 0.4 s between the clicks
 - [x] An index's folder: a folder pick lists the files, faded and never chosen, says when the folder is an index, and an empty folder says Choose folder takes it
 - [x] UNC paths: `listDirectory` says why a path that is no path, or below a root that isn't there, can't be listed, instead of the home; a UNC share listed is a root; the GUI's `last_component` knows a share's root. Unverified on Windows
+
+## The system's file dialog again (ADR 0168)
+
+Goal: issue #4's request: the system's file dialog where the path browser lists this computer, with leia's icon, and a setting to choose leia's own. Branch `feature/issue-4-system-file-dialog`.
+
+- [x] `widgets/picker.rs`: rfd's dialog parented to leia's window, on a thread, `~` for the home; offered on Windows, and on Linux with the portal or zenity; a dialog that answers at once opens leia's browser in its place for the rest of the run
+- [x] `PathLook.here`: the open window, the jars and the converter with a local leia, an export to this computer, the remote key file
+- [x] Appearance → File dialog (`file-dialog = system|leia`), the system's disabled with what to install where the desktop has none; en and de
+- [x] Docs: ADR 0168, SH-10, AGENTS.md, the READMEs; `THIRD-PARTY.md`, `cargo deny`

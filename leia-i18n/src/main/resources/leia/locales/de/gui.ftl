@@ -21,6 +21,11 @@ gui-appearance-renderer = Renderer
 gui-appearance-renderer-auto = Automatisch
 gui-appearance-renderer-in-use = Aktiv: { $backend } · { $adapter }
 gui-appearance-renderer-next-start = Gilt ab nächstem Start.
+gui-appearance-file-dialog = Dateidialog
+gui-appearance-file-dialog-system = Des Systems
+gui-appearance-file-dialog-leia = leias eigener
+gui-appearance-file-dialog-remote = Läuft leia auf einem anderen Rechner, listet leias eigener ihn.
+gui-appearance-file-dialog-none = Kein Dateidialog auf diesem Desktop: xdg-desktop-portal mit Backend, etwa xdg-desktop-portal-gtk, oder zenity installieren.
 gui-theme-zinc-dark = Zink dunkel
 gui-theme-zinc-light = Zink hell
 gui-theme-nord = Nord
@@ -187,6 +192,8 @@ gui-output-copy-loaded = Geladene Zeilen kopieren
 gui-output-shown-none = noch nichts
 gui-output-shown = Zeilen { $first }–{ $last } von { $count }
 gui-path-browse = Durchsuchen: { $title }
+gui-path-browse-system = { $title }, im Dateidialog des Systems
+gui-path-browse-open = Dateidialog geöffnet
 
 ## Der Pfad-Browser (SH-10, ADR 0156): leias Rechner, über leia gelistet. $key ist der Name einer
 ## Taste, $filter die gelisteten Dateien, $name der Name eines Eintrags, $count eine Anzahl Einträge.

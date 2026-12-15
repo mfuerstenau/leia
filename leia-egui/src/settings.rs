@@ -1,5 +1,5 @@
-//! What the user chose of the look, kept between runs: the theme, the zoom, reduced motion and the
-//! renderer, as `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else
+//! What the user chose of the look, kept between runs: the theme, the zoom, reduced motion, the
+//! renderer and the file dialog (leia's ADR 0168), as `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else
 //! `~/.config/leia-egui/settings`, on Windows `%APPDATA%\leia-egui\settings`),
 //! and the hosts connected to last (ADR 0157), a `remote = <destination>\t<command>\t<key>` line
 //! each, the key file empty for none.
@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use crate::{renderer, theme::Theme};
+use crate::{renderer, theme::Theme, widgets::picker::FileDialog};
 
 pub const MIN_ZOOM: f32 = 0.75;
 pub const MAX_ZOOM: f32 = 2.0;
@@ -30,6 +30,8 @@ pub struct Settings {
     pub reduced_motion: Option<bool>,
     /// The renderer preferred from the next start.
     pub renderer: renderer::Choice,
+    /// The dialog a path field opens where it lists this computer.
+    pub file_dialog: FileDialog,
     /// The hosts connected to, the last first.
     pub remotes: Vec<RecentRemote>,
 }
@@ -41,6 +43,7 @@ impl Default for Settings {
             zoom: 1.0,
             reduced_motion: None,
             renderer: renderer::Choice::Auto,
+            file_dialog: FileDialog::System,
             remotes: Vec::new(),
         }
     }
@@ -70,6 +73,11 @@ impl Settings {
                 "renderer" => {
                     if let Some(choice) = renderer::Choice::from_slug(value) {
                         settings.renderer = choice;
+                    }
+                }
+                "file-dialog" => {
+                    if let Some(dialog) = FileDialog::from_slug(value) {
+                        settings.file_dialog = dialog;
                     }
                 }
                 "remote" => {
@@ -103,6 +111,9 @@ impl Settings {
         }
         if self.renderer != renderer::Choice::Auto {
             text.push_str(&format!("renderer = {}\n", self.renderer.slug())); // not words: the file's line
+        }
+        if self.file_dialog != FileDialog::System {
+            text.push_str(&format!("file-dialog = {}\n", self.file_dialog.slug())); // not words: the file's line
         }
         for remote in &self.remotes {
             text.push_str(&format!(
@@ -200,6 +211,7 @@ mod tests {
             zoom: 1.5,
             reduced_motion: Some(true),
             renderer: renderer::Choice::Gl,
+            file_dialog: FileDialog::Leia,
             remotes: vec![RecentRemote {
                 destination: "ana@index-host".into(),
                 command: "~/leia/leia --server /opt/es".into(),

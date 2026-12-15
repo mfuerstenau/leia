@@ -24,6 +24,11 @@ gui-appearance-renderer = Renderer
 gui-appearance-renderer-auto = Automatic
 gui-appearance-renderer-in-use = In use: { $backend } · { $adapter }
 gui-appearance-renderer-next-start = Applies from the next start.
+gui-appearance-file-dialog = File dialog
+gui-appearance-file-dialog-system = The system's
+gui-appearance-file-dialog-leia = leia's own
+gui-appearance-file-dialog-remote = Where leia runs on another machine, leia's own lists it.
+gui-appearance-file-dialog-none = No file dialog on this desktop: install xdg-desktop-portal with a backend, such as xdg-desktop-portal-gtk, or zenity.
 gui-theme-zinc-dark = Zinc dark
 gui-theme-zinc-light = Zinc light
 gui-theme-nord = Nord
@@ -190,6 +195,8 @@ gui-output-copy-loaded = Copy the lines loaded
 gui-output-shown-none = nothing yet
 gui-output-shown = lines { $first }–{ $last } of { $count }
 gui-path-browse = Browse: { $title }
+gui-path-browse-system = { $title }, in the system's file dialog
+gui-path-browse-open = The file dialog is open
 
 ## The path browser (SH-10, ADR 0156): leia's machine, listed through leia. $key is a key's name,
 ## $filter the files it lists, $name an entry's name, $count a number of entries.

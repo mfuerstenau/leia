@@ -536,6 +536,7 @@ impl ExportWindow {
                 pick: Some((Browse::Save, &pick_title)),
                 empty_from: None,
                 machine: machine.as_deref(),
+                here: here || self.host.is_none(),
             };
             let (asked, line) = if here {
                 let asked = self.here.show(ui, &LocalFiles::new(ui.ctx()), look);

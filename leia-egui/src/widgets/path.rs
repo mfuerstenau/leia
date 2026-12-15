@@ -3,7 +3,9 @@
 //!
 //! A field that says what it picks has a button at its right that opens leia's own path browser
 //! (`widgets::browser`, SH-10 of leia's `docs/ui/features.md`, ADR 0156) from the path typed, which
-//! lists that machine; the path chosen replaces the line, without submitting it.
+//! lists that machine; the path chosen replaces the line, without submitting it. Where the field
+//! lists this computer, the button opens the system's file dialog instead (`widgets::picker`,
+//! leia's ADR 0168), unless the settings choose leia's own or the desktop has none.
 
 use egui::{Id, Key, Modifiers, Response, TextEdit, Ui};
 
@@ -18,6 +20,7 @@ use super::{
     browser::{Browse, Browser},
     button::{IconButton, Size},
     field,
+    picker::{self, Answer, Picker},
 };
 
 /// The room between the line and its browser's button.
@@ -34,6 +37,8 @@ pub struct PathField {
     to_end: bool,
     /// The browser of the button, once it was opened.
     browser: Option<Box<Browser>>,
+    /// The system's dialog of the button, while it is open.
+    picker: Picker,
 }
 
 /// What the line was asked in a frame.
@@ -71,6 +76,9 @@ pub struct PathLook<'a> {
     /// Which machine the browser lists, in words, where that isn't plain: in remote mode, the
     /// host's or this computer (leia's ADR 0158).
     pub machine: Option<&'a str>,
+    /// The browser lists this computer, the GUI's own: the button may open the system's dialog
+    /// (leia's ADR 0168).
+    pub here: bool,
 }
 
 /// What a browser over leia's machine says in remote mode: on `host` (leia's ADR 0158); nothing
@@ -88,6 +96,7 @@ impl PathField {
             focus: false,
             to_end: false,
             browser: None,
+            picker: Picker::default(),
         }
     }
 
@@ -107,12 +116,22 @@ impl PathField {
             focused: ui.memory(|m| m.has_focus(self.id)),
             ..PathAsked::default()
         };
-        let chosen = match (self.browser.as_mut(), look.pick) {
-            (Some(browser), Some((_, title))) if browser.is_open() => {
-                browser.show(ui.ctx(), client, title, look.machine)
+        let mut chosen = None;
+        match self.picker.poll() {
+            Some(Answer::Chosen(path)) => chosen = Some(path),
+            // Nothing showed the system's dialog: leia's browser opens in its place.
+            Some(Answer::Failed) => {
+                if let Some((browse, _)) = look.pick {
+                    self.browse_from(client, browse, look.empty_from);
+                }
             }
-            _ => None,
-        };
+            Some(Answer::Cancelled) | None => {}
+        }
+        if let (Some(browser), Some((_, title))) = (self.browser.as_mut(), look.pick)
+            && browser.is_open()
+        {
+            chosen = chosen.or(browser.show(ui.ctx(), client, title, look.machine));
+        }
         if let Some(path) = chosen {
             self.set(path);
             self.focus = true;
@@ -160,7 +179,7 @@ impl PathField {
                 ui.add(edit)
             });
             if let Some((browse, title)) = look.pick {
-                self.browse_button(ui, client, browse, title, look.empty_from);
+                self.browse_button(ui, client, browse, title, look);
             }
             shown
         });
@@ -204,23 +223,49 @@ impl PathField {
             .open(client, browse, from);
     }
 
-    /// The button that opens the browser, from the line's path.
+    /// The button that opens the browser, or the system's dialog where the line lists this
+    /// computer and the settings choose it, from the line's path.
     fn browse_button(
         &mut self,
         ui: &mut Ui,
         client: &impl Call,
         browse: Browse,
         title: &str,
-        empty_from: Option<&str>,
+        look: PathLook<'_>,
     ) {
         let tr = &crate::words::tr(ui.ctx());
-        let button = IconButton::new(icons::FOLDER_OPEN)
-            .variant(Variant::Outline)
-            .size(Size::Regular)
-            .show(ui)
-            .on_hover_text(tr.t_args("gui-path-browse", &[Arg::text("title", title)]));
-        if button.clicked() {
-            self.browse_from(client, browse, empty_from);
+        let system = look.here && picker::system(ui.ctx());
+        let tip = if system {
+            "gui-path-browse-system"
+        } else {
+            "gui-path-browse"
+        };
+        let open = self.picker.open();
+        let button = ui
+            .add_enabled_ui(!open, |ui| {
+                IconButton::new(icons::FOLDER_OPEN)
+                    .variant(Variant::Outline)
+                    .size(Size::Regular)
+                    .show(ui)
+            })
+            .inner
+            .on_hover_text(tr.t_args(tip, &[Arg::text("title", title)]))
+            .on_disabled_hover_text(tr.t("gui-path-browse-open"));
+        if !button.clicked() {
+            return;
+        }
+        if system {
+            let filter = match browse {
+                Browse::Open { filter, .. } => tr.t(filter),
+                _ => String::new(),
+            };
+            let from = match look.empty_from {
+                Some(from) if self.text.trim().is_empty() => from,
+                _ => &self.text,
+            };
+            self.picker.start(ui.ctx(), browse, title, &filter, from);
+        } else {
+            self.browse_from(client, browse, look.empty_from);
         }
     }
 }
