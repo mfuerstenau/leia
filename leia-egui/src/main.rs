@@ -26,6 +26,7 @@ mod history;
 mod i18n;
 #[cfg(test)]
 mod i18n_keys_test;
+mod icon_pixels;
 mod icons;
 mod keys;
 mod language;
