@@ -48,12 +48,26 @@ The table was the most used of them. Only three of its lists sorted: the overvie
 
    The overview's fields and a document's fields stay sorted by their sessions, because the TUI sorts them too. `OverviewSort` gains `POSTINGS`, `DOC_VALUES` and `POINTS_VECTOR`, and `DocumentsSort` gains `FLAGS`, `NORM` and `VALUE`, so every one of their columns sorts. The windowed lists sort in the client (ADR 0170).
 
+8. **Layout and the parts the screens copied** (a second round). The screens set the same gaps,
+   cells and text sizes themselves, and kept their own copies of a few small parts that had
+   drifted apart. The library now has:
+   - `layout`, the boxes egui has, `hbox`, `hbox_top` and `vbox`, each with its gap set once, on the
+     design's scale (`GAP_XS` 4, `GAP_S` 8, `GAP_M` 12, `GAP_L` 16, `GAP_XL` 24), `at_right`, and
+     `cell`, a fixed width;
+   - text roles, `theme::Role`, each a size, a colour and a weight, through `role` and `role_cut`;
+   - `details::section` and `details::Props`, the label–value rows of a details pane, which were six
+     helpers, and `theme::mono`;
+   - `status::outcome` and `status::note`, an icon in a `Tone` and its words;
+   - `bands::head`, `bands::head_with`, `table::caption`, `table::caption_pair` and `alert::strip`.
+
+   A layout or text style that fits none of them stays as egui writes it.
+
 ## Consequences
 
 - `cargo clippy --workspace` and `cargo test --workspace` check both crates, in AGENTS.md's commands and in the release's workflow. `cargo deny` allows the library's path dependency, a crate that isn't published.
 - A titled column without a key sorts by `SortKey::None`, which keeps the list's order. The overview's test holds that every header maps to one of its sorts, in either width.
 - The patterns screen shows a whole list that sorts and a windowed one that loads whole to sort, with its sorting row and Stop.
-- The screenshots of main and the branch differ only where a sortable title now keeps room for its arrow.
+- The screenshots of main and the branch differ only where a sortable title now keeps room for its arrow. The second round changes no pixel but two: a long label of the search's and the documents' properties is cut short in its column rather than running over its value, and the analysis token's attributes line up in the column their helper asked for, where they followed each label ragged.
 
 ## Alternatives considered
 
