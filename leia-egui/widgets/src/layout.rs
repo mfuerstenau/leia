@@ -12,12 +12,29 @@ pub const GAP_M: f32 = 12.0;
 pub const GAP_L: f32 = 16.0;
 pub const GAP_XL: f32 = 24.0;
 
-/// A row of items `gap` apart, centred on the row's height: egui's `horizontal`.
+/// A row of items `gap` apart, centred on the row's height: egui's `horizontal`. For text and
+/// icons: egui places each item once, so a text before a taller control, such as a select, is
+/// centred on the height known so far, 18, and sits high. A row with a control is a [`row`].
 pub fn hbox<R>(ui: &mut Ui, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         add(ui)
     })
+    .inner
+}
+
+/// A row `height` high, its items `gap` apart and centred on that height whatever their order: a
+/// row that holds a control, at the control's height (`button::Size::height`, which the fields
+/// and selects share), so that a label before it lines up.
+pub fn row<R>(ui: &mut Ui, height: f32, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            add(ui)
+        },
+    )
     .inner
 }
 
@@ -118,5 +135,37 @@ pub(crate) mod tests {
             assert_eq!(after.left() - text.left(), 92.0 + GAP_S);
             assert_eq!(button.right(), right);
         });
+    }
+
+    /// Draws a row's items, handed to it.
+    type Lay = fn(&mut Ui, &mut dyn FnMut(&mut Ui));
+
+    /// The vertical centres of a text and, after it, a control 36 high, in a row drawn by `lay`.
+    fn centres(lay: Lay) -> (f32, f32) {
+        let (mut text, mut control) = (0.0, 0.0);
+        frame(|ui| {
+            lay(ui, &mut |ui| {
+                text = ui.label("Delimiter").rect.center().y; // not words
+                control = ui
+                    .add_sized(vec2(80.0, 36.0), egui::Button::new("Tab")) // not words
+                    .rect
+                    .center()
+                    .y;
+            });
+        });
+        (text, control)
+    }
+
+    #[test]
+    fn a_row_of_a_known_height_centres_a_text_on_the_control_after_it() {
+        let (text, control) = centres(|ui, add| row(ui, 36.0, GAP_S, |ui| add(ui)));
+        assert_eq!(text, control);
+    }
+
+    #[test]
+    fn a_box_centres_a_text_on_the_height_known_before_a_taller_control() {
+        // egui lays out once: hbox can't know the control's height when it places the text.
+        let (text, control) = centres(|ui, add| hbox(ui, GAP_S, |ui| add(ui)));
+        assert!(text < control);
     }
 }

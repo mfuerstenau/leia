@@ -880,7 +880,8 @@ fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
     let starting = view.state == ExportWindowState::Starting;
     ui.add_enabled_ui(!starting, |ui| {
         layout::vbox(ui, layout::GAP_S, |ui| {
-            layout::hbox(ui, 10.0, |ui| {
+            // At the selects' height, so that "Delimiter" lines up with them.
+            layout::row(ui, Size::Regular.height(), 10.0, |ui| {
                 theme::label(ui, tr.t("gui-export-delimiter"), 13.0, c().muted_fg, false);
                 let names: Vec<String> = DELIMITERS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();

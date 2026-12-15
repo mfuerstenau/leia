@@ -62,6 +62,11 @@ The table was the most used of them. Only three of its lists sorted: the overvie
 
    A layout or text style that fits none of them stays as egui writes it.
 
+   `hbox` is for text and icons. egui places each item once, so a text before a taller control is
+   centred on the height known so far (18) and sits high, as the export's "Delimiter" did. A row
+   that holds a control is a `layout::row` at the control's `Size::height()`, which centres every
+   item on that height, whatever their order.
+
 ## Consequences
 
 - `cargo clippy --workspace` and `cargo test --workspace` check both crates, in AGENTS.md's commands and in the release's workflow. `cargo deny` allows the library's path dependency, a crate that isn't published.

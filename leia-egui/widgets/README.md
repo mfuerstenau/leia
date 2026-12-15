@@ -7,7 +7,7 @@ languages. The app hands it its words and draws its screens with it.
 | Module | |
 |---|---|
 | `theme` | the palettes (zinc dark, zinc light, Nord, Nord Aurora, Acronym) as egui's visuals, Inter and Lucide (`assets/fonts/`), the compact width, reduced motion, the page's bottom edge (`room_below`), the text roles (`Role`: Body, Strong, Small, Secondary, Faint, Error, PaneTitle, through `role` and `role_cut`), a value in monospace (`mono`), and the small widgets: badges, key caps, icons, checkbox, radio, switch, card, progress |
-| `layout` | the boxes: `hbox`, `hbox_top` and `vbox` with a gap of the design's scale (`GAP_XS` 4 to `GAP_XL` 24), `at_right`, and `cell`, a fixed width |
+| `layout` | the boxes: `hbox`, `hbox_top` and `vbox` with a gap of the design's scale (`GAP_XS` 4 to `GAP_XL` 24), `row`, a row of a known height for one that holds a control, `at_right`, and `cell`, a fixed width |
 | `icons` | Lucide's codepoints |
 | `keys` | the Ctrl hints and their legend, the focus shown only from the keyboard, the regions of F6, `consume_exact` |
 | `input` | the desktop's double click time for egui |

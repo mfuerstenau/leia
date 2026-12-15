@@ -22,12 +22,12 @@ use crate::{
     shell,
 };
 use leia_widgets::details::Props;
+use leia_widgets::{button::Size, layout, theme::Role};
 use leia_widgets::{
     dialog, icons,
     table::{Column, Height, Table, WholeRows, Width, by_text},
     theme::{self, Tone, Variant, c},
 };
-use leia_widgets::{layout, theme::Role};
 
 pub const URL: &str = "https://github.com/mfuerstenau/leia";
 const LICENCE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
@@ -274,7 +274,8 @@ impl AboutWindow {
                 theme::role(ui, Role::Secondary, build);
             });
         });
-        layout::hbox(ui, 6.0, |ui| {
+        // At Copy link's height, so that the link lines up with it.
+        layout::row(ui, Size::Small.height(), 6.0, |ui| {
             theme::icon(ui, icons::EXTERNAL_LINK, 13.0, c().blue);
             let link = theme::label(ui, URL, 12.0, c().blue, false)
                 .interact(egui::Sense::click())
