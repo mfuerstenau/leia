@@ -584,10 +584,16 @@ impl<'c> Table<'c> {
             } else {
                 c().muted_fg
             };
-            let title = ui
-                .painter()
-                .layout_no_wrap(column.title.to_owned(), font.clone(), color);
-            let room = title.size().x + arrow.map_or(0.0, |_| SORT_ARROW);
+            // A title wider than its column, in a narrow table, ends in "…" before the next one.
+            let arrow_room = arrow.map_or(0.0, |_| SORT_ARROW);
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                column.title.to_owned(),
+                font.clone(),
+                color,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width((w - PAD - arrow_room).max(0.0));
+            let title = ui.painter().layout_job(job);
+            let room = title.size().x + arrow_room;
             let left = match column.side {
                 Side::Left => x,
                 Side::Right => x + w - room,
@@ -832,19 +838,62 @@ fn title_room(ui: &Ui, column: &Column<'_>) -> f32 {
     title.size().x + if column.sortable() { SORT_ARROW } else { 0.0 } + PAD
 }
 
-/// [`widths`], with each fixed column at least as wide as its title.
+/// [`widths`], with each fixed column at least as wide as its title, and each filling one too
+/// while the fixed ones have room beyond their titles to give it.
 pub fn fitted(ui: &Ui, columns: &[Column<'_>], room: f32) -> Vec<f32> {
+    let titles: Vec<f32> = columns
+        .iter()
+        .map(|column| title_room(ui, column).ceil())
+        .collect();
     let columns: Vec<Column<'_>> = columns
         .iter()
-        .map(|column| match column.width {
+        .zip(&titles)
+        .map(|(column, title)| match column.width {
             Width::Fixed(w) => Column {
-                width: Width::Fixed(w.max(title_room(ui, column).ceil())),
+                width: Width::Fixed(w.max(*title)),
                 ..*column
             },
             Width::Fill(_) => *column,
         })
         .collect();
-    widths(&columns, room)
+    let mut found = widths(&columns, room);
+    give_fill_its_title(&columns, &titles, &mut found);
+    found
+}
+
+/// Widens each filling column narrower than its title with what the titled fixed columns have
+/// beyond their titles, each giving its share of the shortfall; a spacer keeps its width.
+fn give_fill_its_title(columns: &[Column<'_>], titles: &[f32], found: &mut [f32]) {
+    let short: f32 = columns
+        .iter()
+        .zip(titles)
+        .zip(found.iter())
+        .filter(|((c, _), _)| matches!(c.width, Width::Fill(_)) && !c.title.is_empty())
+        .map(|((_, title), w)| (title - w).max(0.0))
+        .sum();
+    let slack = |c: &Column<'_>, title: f32, w: f32| match c.width {
+        Width::Fixed(_) if !c.title.is_empty() => (w - title).max(0.0),
+        _ => 0.0,
+    };
+    let spare: f32 = columns
+        .iter()
+        .zip(titles)
+        .zip(found.iter())
+        .map(|((c, title), w)| slack(c, *title, *w))
+        .sum();
+    if short <= 0.0 || spare <= 0.0 {
+        return;
+    }
+    let given = short.min(spare);
+    for ((c, title), w) in columns.iter().zip(titles).zip(found.iter_mut()) {
+        match c.width {
+            Width::Fixed(_) => *w -= given * slack(c, *title, *w) / spare,
+            Width::Fill(_) if !c.title.is_empty() && *title > *w => {
+                *w += given * (*title - *w) / short;
+            }
+            Width::Fill(_) => {}
+        }
+    }
 }
 
 /// The columns' widths in `room`: the fixed ones, and the rest shared by the filling ones.
@@ -1205,6 +1254,53 @@ mod tests {
         assert_eq!(found[0], 56.0, "a short title leaves the width");
         assert!(found[1] > 120.0, "a long one widens it: {}", found[1]);
         assert!((found[0] + found[1] + found[2] - 400.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn a_filling_column_takes_its_titles_room_from_the_fixed_ones() {
+        let columns = [
+            Column::right("Size", Width::Fixed(120.0)),
+            Column::spacer(Width::Fixed(40.0)),
+            Column::left("A rather long title", Width::Fill(1.0)),
+            Column::left("#", Width::Fixed(80.0)),
+        ];
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        let (mut found, mut titles) = (Vec::new(), Vec::new());
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            found = fitted(ui, &columns, 280.0);
+            titles = columns.iter().map(|c| title_room(ui, c).ceil()).collect();
+        });
+        output.textures_delta.clear();
+        assert!(
+            found[2] >= titles[2] - 0.5,
+            "the filling column fits its title: {found:?}"
+        );
+        assert_eq!(found[1], 40.0, "a spacer keeps its width");
+        assert!(
+            found[0] >= titles[0] && found[3] >= titles[3],
+            "nor do titles get cut: {found:?}"
+        );
+        assert!(
+            (found.iter().sum::<f32>() - 280.0).abs() < 0.5,
+            "the room stays: {found:?}"
+        );
+    }
+
+    #[test]
+    fn without_room_to_spare_a_filling_column_keeps_its_share() {
+        let columns = [
+            Column::spacer(Width::Fixed(30.0)),
+            Column::left("A rather long title", Width::Fill(1.0)),
+        ];
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        let mut found = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            found = fitted(ui, &columns, 80.0);
+        });
+        output.textures_delta.clear();
+        assert_eq!(found, vec![30.0, 50.0]);
     }
 }
 

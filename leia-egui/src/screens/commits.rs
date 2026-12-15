@@ -48,8 +48,9 @@ use leia_widgets::{layout, theme::Role};
 const NONE: &str = "–";
 /// The commits shown without a scroll; a directory keeps few.
 const COMMIT_ROWS: usize = 6;
-/// The details' width beside the segments.
-const DETAILS_W: f32 = 350.0;
+/// The details' width beside the segments, which leaves the segments' columns their titles in
+/// German at 1280 pixels.
+const DETAILS_W: f32 = 320.0;
 /// Neither side of the split narrower than this.
 const MIN_SIDE: f32 = 260.0;
 /// Below this width, the details go below the segments, as the overview's below its fields.
@@ -657,7 +658,8 @@ fn segments_pane(
         Column::right(&titles[1], Width::Fixed(56.0)),
         Column::right(&titles[2], Width::Fixed(56.0)),
         Column::right(&titles[3], Width::Fixed(64.0)),
-        Column::right(&titles[4], Width::Fixed(84.0)),
+        // As wide as `1023.9 KiB`.
+        Column::right(&titles[4], Width::Fixed(76.0)),
         Column::spacer(Width::Fixed(16.0)),
         Column::left(&titles[5], Width::Fixed(64.0)),
         Column::left(&titles[6], Width::Fill(1.0)),
