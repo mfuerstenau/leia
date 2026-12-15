@@ -873,6 +873,60 @@ pub fn focus_ring_at(ui: &Ui, response: &Response, rect: Rect, radius: u8) {
     }
 }
 
+/// The roles of the design's text, each a size, a colour and a weight (leia's ADR 0169).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The text of a page: 13 points.
+    Body,
+    /// Body text that stands out: 13 points, semibold.
+    Strong,
+    /// A small text in the text's colour: 12 points.
+    Small,
+    /// What stands beside the text, a detail or a label: 12 points, muted.
+    Secondary,
+    /// What can be passed over, such as a caption: 12 points, faint.
+    Faint,
+    /// What went wrong: 12 points, red.
+    Error,
+    /// A pane's title: 16 points, semibold.
+    PaneTitle,
+}
+
+impl Role {
+    /// The role's size, colour and whether it is semibold.
+    pub fn style(self) -> (f32, Color32, bool) {
+        match self {
+            Role::Body => (13.0, c().fg, false),
+            Role::Strong => (13.0, c().fg, true),
+            Role::Small => (12.0, c().fg, false),
+            Role::Secondary => (12.0, c().muted_fg, false),
+            Role::Faint => (12.0, c().faint_fg, false),
+            Role::Error => (12.0, c().red, false),
+            Role::PaneTitle => (16.0, c().fg, true),
+        }
+    }
+}
+
+/// `s` as `role` reads, whole, with its copy menu.
+pub fn role(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
+    let (size, color, strong) = role.style();
+    label(ui, s, size, color, strong)
+}
+
+/// `s` as `role` reads, on one line, cut short with "…" where it doesn't fit.
+pub fn role_cut(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
+    let (size, color, strong) = role.style();
+    truncated(ui, s, size, color, strong)
+}
+
+/// A wrapped value in monospace, 12 points, with its copy menu.
+pub fn mono(ui: &mut Ui, s: &str, color: Color32) -> Response {
+    let response =
+        ui.add(egui::Label::new(RichText::new(s).monospace().size(12.0).color(color)).wrap());
+    copy_menu(ui, &response, s.to_owned());
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1073,6 +1073,21 @@ pub fn skeleton_width(index: usize, column: usize, room: f32, side: Side) -> f32
     width.min(room)
 }
 
+/// The line under a table, such as how many rows it has: faint, cut short where it doesn't fit.
+pub fn caption(ui: &mut Ui, text: impl Into<String>) {
+    theme::truncated(ui, text, 12.0, c().faint_fg, false);
+}
+
+/// The line under a table with a second text at its right edge, such as what is fetched.
+pub fn caption_pair(ui: &mut Ui, left: &str, right: &str) {
+    theme::row(ui, 18.0, |ui| {
+        theme::truncated(ui, left, 12.0, c().faint_fg, false);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::truncated(ui, right, 12.0, c().faint_fg, false);
+        });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

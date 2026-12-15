@@ -70,3 +70,45 @@ pub fn field_error(ui: &mut Ui, message: &str) {
         theme::paragraph(ui, message, 12.0, c().red);
     });
 }
+
+/// A framed line of what a page shows by, such as the posting it came with: `glyph`, `label` and
+/// `detail`, with `actions` as small buttons at its right; answers the one clicked.
+pub fn strip(
+    ui: &mut Ui,
+    glyph: &str,
+    label: &str,
+    detail: &str,
+    actions: &[&str],
+) -> Option<usize> {
+    Frame::new()
+        .fill(c().muted)
+        .stroke(Stroke::new(1.0, c().border))
+        .corner_radius(8)
+        .inner_margin(Margin {
+            left: 12,
+            right: 8,
+            top: 6,
+            bottom: 6,
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            theme::row(ui, 32.0, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::icon(ui, glyph, 14.0, c().fg);
+                theme::label(ui, label, 13.0, c().fg, true);
+                theme::truncated(ui, detail, 13.0, c().muted_fg, false);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let mut clicked = None;
+                    for (i, action) in actions.iter().enumerate().rev() {
+                        if theme::small_button(ui, action, theme::Variant::Outline).clicked() {
+                            clicked = Some(i);
+                        }
+                    }
+                    clicked
+                })
+                .inner
+            })
+        })
+        .inner
+}

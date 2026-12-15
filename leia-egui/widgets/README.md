@@ -6,20 +6,23 @@ languages. The app hands it its words and draws its screens with it.
 
 | Module | |
 |---|---|
-| `theme` | the palettes (zinc dark, zinc light, Nord, Nord Aurora, Acronym) as egui's visuals, Inter and Lucide (`assets/fonts/`), the compact width, reduced motion, the page's bottom edge (`room_below`), and the small widgets: badges, key caps, icons, checkbox, radio, switch, card, progress |
+| `theme` | the palettes (zinc dark, zinc light, Nord, Nord Aurora, Acronym) as egui's visuals, Inter and Lucide (`assets/fonts/`), the compact width, reduced motion, the page's bottom edge (`room_below`), the text roles (`Role`: Body, Strong, Small, Secondary, Faint, Error, PaneTitle, through `role` and `role_cut`), a value in monospace (`mono`), and the small widgets: badges, key caps, icons, checkbox, radio, switch, card, progress |
+| `layout` | the boxes: `hbox`, `hbox_top` and `vbox` with a gap of the design's scale (`GAP_XS` 4 to `GAP_XL` 24), `at_right`, and `cell`, a fixed width |
 | `icons` | Lucide's codepoints |
 | `keys` | the Ctrl hints and their legend, the focus shown only from the keyboard, the regions of F6, `consume_exact` |
 | `input` | the desktop's double click time for egui |
 | `words` | `Text`, every text the widgets show, and `Words`, which the app installs to say them in its language; English without it |
-| `table` | a table over a `TableSource`, which tells its `TableEvents`, or a `TableResponse`, what was asked once it has drawn (`select`, `activate`, `sort`, `load`, `stop_sorting`). `WholeRows` is a list that came whole and sorts itself, by each column's `SortKey`. `Windowed` is a window of a longer list, which its owner sorts and loads. Every titled column sorts, by a click or by Alt+S and Alt+Shift+S |
+| `table` | a table over a `TableSource`, which tells its `TableEvents`, or a `TableResponse`, what was asked once it has drawn (`select`, `activate`, `sort`, `load`, `stop_sorting`). `WholeRows` is a list that came whole and sorts itself, by each column's `SortKey`. `Windowed` is a window of a longer list, which its owner sorts and loads. Every titled column sorts, by a click or by Alt+S and Alt+Shift+S. Under it, a `caption`, or a `caption_pair` with a text at its right |
+| `details` | a details pane's `section` heading, and `Props`, its properties: a label in a column of its own and the value beside it, whole, cut short (`cut`), wrapped (`wrap`), in monospace (`mono`) or a dialog's larger (`large`) |
+| `status` | a line of how something went (`outcome`) or what to know (`note`): an icon in a `Tone`'s colour and its words |
 | `split` | a list and its details beside each other, or stacked when compact |
-| `bands` | a pane that fills a height exactly: a head band, the body and a foot band |
+| `bands` | a pane that fills a height exactly: a head band, the body and a foot band; a pane's `head`, its title and the line below it, with an action at its right (`head_with`) |
 | `bar` | two groups of controls on one row while they fit, wrapped item by item where they don't |
 | `button` | the buttons, one height per size, icon buttons, the window's buttons, menu items, the segmented control |
 | `field` | a field's outline, the text field and the select |
 | `dialog` | a modal question, and a window's own dialog |
 | `popover` | a form below its button |
-| `alert` | an error with its hints |
+| `alert` | an error with its hints; a `strip`, a framed line of what a page shows by, with its actions |
 | `states` | the empty, loading and disabled states |
 | `output` | a long report as a window of lines around an anchor, which follows its end |
 | `text_select` | the selection of text over rows, and its copy |
