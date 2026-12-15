@@ -347,6 +347,9 @@ struct Root {
     tr: i18n::Tr,
     /// The window's title as set last.
     title: String,
+    /// The file dialog the settings chose, for the window without a leia: the app's, once there
+    /// was one.
+    file_dialog: widgets::picker::FileDialog,
 }
 
 enum Phase {
@@ -385,6 +388,7 @@ impl Root {
             phase: Phase::Detached(None),
             input: remote_screen::Input::default(),
             recents: settings.remotes.clone(),
+            file_dialog: settings.file_dialog,
             tr: Language::early(
                 args.lang.as_deref(),
                 std::env::var("LEIA_LANG").ok().as_deref(),
@@ -547,6 +551,11 @@ impl eframe::App for Root {
         renderer::note(frame);
         // Before anything draws: a connection made switches before this frame.
         let ctx = ui.ctx().clone();
+        if let Phase::Running(app) = &self.phase {
+            self.file_dialog = app.settings.file_dialog;
+        }
+        // leia's window, which the system's file dialogs are parented to, and which dialog opens.
+        widgets::picker::set_frame(&ctx, frame, self.file_dialog);
         if let Some(connection) = self.remote.connector.poll() {
             self.switch_to(connection);
         }

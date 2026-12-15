@@ -423,6 +423,8 @@ impl Converter {
                 empty_from: None,
                 // Only a local leia converts (leia's ADR 0158).
                 machine: None,
+                // The converter is blocked in remote mode (leia's ADR 0158): leia is local.
+                here: true,
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {

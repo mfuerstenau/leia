@@ -276,6 +276,7 @@ fn fields(
             pick: Some((KEY_FILE, &title)),
             empty_from: Some(KEYS_FOLDER),
             machine: Some(&here),
+            here: true,
             ..PathLook::default()
         };
         // The key is on this machine, whichever leia runs: its browser lists this one.

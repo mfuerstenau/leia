@@ -241,6 +241,7 @@ impl JarsScreen {
                                     pick: Some((JAR, &pick_title)),
                                     empty_from: None,
                                     machine: machine.as_deref(),
+                                    here: host.is_none(),
                                 },
                             )
                         },

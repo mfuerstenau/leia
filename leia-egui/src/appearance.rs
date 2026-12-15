@@ -1,5 +1,6 @@
 //! The title bar's Appearance button and its popup: the colour theme, reduced motion, the zoom,
-//! the language (SH-9) and the renderer, which applies from the next start. Ctrl+T cycles the themes, and Ctrl +/−/0 zoom (eframe's), without it.
+//! the language (SH-9), the file dialog (leia's ADR 0168) and the renderer, which applies from the
+//! next start. Ctrl+T cycles the themes, and Ctrl +/−/0 zoom (eframe's), without it.
 
 use egui::{Frame, Margin, PopupCloseBehavior, RectAlign, Sense, Stroke, Ui};
 
@@ -11,12 +12,13 @@ use crate::{
     settings::{self, Settings},
     shell,
     theme::{self, Theme, Variant},
+    widgets::picker::{self, FileDialog},
 };
 
 /// What the popup changed.
 #[derive(Default)]
 pub struct Changed {
-    /// The theme, the motion, the zoom or the renderer, which the settings hold.
+    /// The theme, the motion, the zoom, the file dialog or the renderer, which the settings hold.
     pub look: bool,
     /// The language chosen, which leia saves.
     pub language: Option<Lang>,
@@ -140,6 +142,10 @@ pub fn button(
                     ui.add_space(8.0);
                     theme::rule(ui);
                     ui.add_space(8.0);
+                    changed |= file_dialog_choice(ui, tr, settings);
+                    ui.add_space(8.0);
+                    theme::rule(ui);
+                    ui.add_space(8.0);
                     changed |= renderer_choice(ui, tr, settings);
                 });
         });
@@ -158,6 +164,36 @@ fn zoom_tip(tr: &crate::i18n::Tr, key: &str, zoom_key: &str) -> String {
             format!("{} {zoom_key}", tr.keys("Ctrl")),
         )],
     )
+}
+
+/// The dialog a path field opens where it lists this computer: the system's, where the desktop
+/// has one, or leia's own; answers whether the choice changed.
+fn file_dialog_choice(ui: &mut Ui, tr: &crate::i18n::Tr, settings: &mut Settings) -> bool {
+    let mut changed = false;
+    heading(ui, &tr.t("gui-appearance-file-dialog"));
+    let available = picker::available();
+    for option in FileDialog::ALL {
+        let (name, enabled) = match option {
+            FileDialog::System => (tr.t("gui-appearance-file-dialog-system"), available),
+            FileDialog::Leia => (tr.t("gui-appearance-file-dialog-leia"), true),
+        };
+        // Without a system's dialog, leia's own opens whatever is saved.
+        let on =
+            settings.file_dialog == option && enabled || option == FileDialog::Leia && !available;
+        let clicked = ui.add_enabled_ui(enabled, |ui| choice(ui, &name, on)).inner;
+        if clicked && enabled && settings.file_dialog != option {
+            settings.file_dialog = option;
+            changed = true;
+        }
+    }
+    let note = if available {
+        tr.t("gui-appearance-file-dialog-remote")
+    } else {
+        tr.t("gui-appearance-file-dialog-none")
+    };
+    ui.add_space(2.0);
+    ui.label(theme::text(note, 12.0, theme::c().muted_fg, false));
+    changed
 }
 
 /// The renderer to prefer from the next start, and what draws the window now; answers whether
@@ -218,4 +254,34 @@ fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
             .inner
         });
     row.inner || row.response.interact(Sense::CLICK).clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The file dialog's section, drawn once with `settings`; answers whether it changed them.
+    fn drawn(settings: &mut Settings) -> bool {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, Theme::ZincDark, true);
+        let tr = crate::words::english();
+        let mut changed = true;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            changed = file_dialog_choice(ui, &tr, settings);
+        });
+        output.textures_delta.clear();
+        changed
+    }
+
+    #[test]
+    fn the_file_dialogs_section_draws_either_choice_and_changes_nothing_unasked() {
+        for dialog in FileDialog::ALL {
+            let mut settings = Settings {
+                file_dialog: dialog,
+                ..Settings::default()
+            };
+            assert!(!drawn(&mut settings));
+            assert_eq!(settings.file_dialog, dialog);
+        }
+    }
 }
