@@ -34,6 +34,7 @@ use leia_widgets::{
     output::{Lines, Output, Tone},
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// How many lines the view carries on either side of its anchor: more than a pane shows.
 const WINDOW: i32 = 200;
@@ -277,7 +278,7 @@ impl LogScreen {
             ui.spacing_mut().item_spacing.x = 16.0;
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("common-check-level"));
                 let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 if let Some(i) = Select::new(
@@ -293,8 +294,9 @@ impl LogScreen {
                 }
             });
             if dropped > 0 {
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Secondary,
                     tr.t_args(
                         "gui-log-dropped",
                         &[Arg::number(
@@ -302,14 +304,10 @@ impl LogScreen {
                             i64::try_from(dropped).unwrap_or(i64::MAX),
                         )],
                     ),
-                    12.0,
-                    c().muted_fg,
-                    false,
                 );
             }
             if let Some(message) = &self.message {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
+                layout::hbox(ui, 6.0, |ui| {
                     theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                     theme::label(ui, message, 12.0, c().green, true);
                 });
@@ -390,7 +388,7 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
         // Centred in the row's height, the label on the select's middle.
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-level"));
             let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             if let Some(i) = Select::new("log-level", &level_name(tr, view.level), &names)
@@ -403,23 +401,20 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
             }
         });
         if let Some(dropped) = dropped_line(tr, view) {
-            theme::label(ui, dropped, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, dropped);
         }
         if view.logged != view.level {
-            theme::label(
+            theme::role(
                 ui,
+                Role::Secondary,
                 tr.t_args(
                     "gui-log-logs-at",
                     &[Arg::text("level", level_name(tr, view.logged))],
                 ),
-                12.0,
-                c().muted_fg,
-                false,
             );
         }
         if let Some(message) = message {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            layout::hbox(ui, 6.0, |ui| {
                 theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                 theme::label(ui, message, 12.0, c().green, true);
             });
