@@ -36,6 +36,7 @@ use crate::{
     session::Session,
     words,
 };
+use leia_widgets::details::Props;
 use leia_widgets::{
     alert::{Kind, alert},
     icons, keys, split, states,
@@ -43,6 +44,7 @@ use leia_widgets::{
     theme::{self, Tone, Variant, c},
 };
 use leia_widgets::{button::Size, field::Select};
+use leia_widgets::{layout, theme::Role};
 
 use form::AnalyzerForm;
 use stop_words::StopWordsForm;
@@ -404,12 +406,10 @@ impl AnalysisScreen {
                 ui.set_width(ui.available_width());
                 theme::row(ui, 34.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    theme::label(
+                    theme::role(
                         ui,
+                        Role::Secondary,
                         crate::words::tr(ui.ctx()).t("gui-analysis-for"),
-                        12.0,
-                        c().muted_fg,
-                        false,
                     );
                     self.field_select(ui, view, asks);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -543,7 +543,7 @@ impl AnalysisScreen {
             ui.spacing_mut().item_spacing.x = 10.0;
             if let Some(origin) = &view.origin {
                 theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
-                theme::truncated(ui, words::text(tr, origin), 12.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Secondary, words::text(tr, origin));
             }
             if stale(view, &self.text) {
                 theme::label(ui, tr.t("gui-analysis-stale"), 12.0, c().amber, false);
@@ -790,14 +790,14 @@ fn heading(ui: &mut Ui, title: &str, detail: &str) {
 fn heading_with(ui: &mut Ui, title: &str, detail: &str, note: Option<(String, egui::Color32)>) {
     theme::row(ui, HEADING - 8.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
+        theme::role(ui, Role::Strong, title);
         match note {
             Some((note, colour)) => {
-                theme::label(ui, detail, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, detail);
                 theme::truncated(ui, note.as_str(), 12.0, colour, false);
             }
             None => {
-                theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Secondary, detail);
             }
         }
     });
@@ -1075,10 +1075,10 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
                         }
                     }
                     Some(TokenColumn::Offsets) => {
-                        theme::label(ui, offsets(token), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, offsets(token));
                     }
                     Some(TokenColumn::Type) => {
-                        theme::truncated(ui, token.type_.as_str(), 12.0, c().muted_fg, false);
+                        theme::role_cut(ui, Role::Secondary, token.type_.as_str());
                     }
                     Some(TokenColumn::Gap) | None => {}
                 }
@@ -1136,9 +1136,8 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                theme::truncated(ui, token.term.as_str(), 16.0, c().fg, true);
+            layout::vbox(ui, layout::GAP_XS, |ui| {
+                theme::role_cut(ui, Role::PaneTitle, token.term.as_str());
                 let place = if token.position_increment == 0 {
                     tr.t("gui-analysis-stacked-on")
                 } else {
@@ -1147,10 +1146,9 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
                         &[Arg::text("position", token.position.to_string())],
                     )
                 };
-                theme::label(ui, place, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, place);
             });
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
+            layout::vbox(ui, layout::GAP_XS, |ui| {
                 prop(
                     ui,
                     &tr.t("gui-analysis-attr-position"),
@@ -1181,7 +1179,7 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
             for a in &token.attributes {
                 if attribute != Some(a.attribute.as_str()) {
                     theme::rule(ui);
-                    theme::label(ui, a.attribute.as_str(), 13.0, c().fg, true);
+                    theme::role(ui, Role::Strong, a.attribute.as_str());
                     attribute = Some(a.attribute.as_str());
                 }
                 prop(ui, &a.key, &a.value, true);
@@ -1189,17 +1187,11 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
         });
 }
 
+/// A token's attribute: in monospace if `mono`.
 fn prop(ui: &mut Ui, label: &str, value: &str, mono: bool) {
-    theme::row(ui, 16.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui(egui::vec2(96.0, 16.0), |ui| {
-            theme::truncated(ui, label, 12.0, c().muted_fg, false);
-        });
-        let text = theme::text(value, 12.0, c().fg, false);
-        let text = if mono { text.monospace() } else { text };
-        let response = ui.add(egui::Label::new(text).truncate());
-        theme::copy_menu(ui, &response, value.to_owned());
-    });
+    let props = Props::new(96.0).cut();
+    let props = if mono { props.mono() } else { props };
+    props.row(ui, label, value);
 }
 
 #[cfg(test)]

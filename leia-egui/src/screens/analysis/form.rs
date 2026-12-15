@@ -29,6 +29,7 @@ use leia_widgets::{
     icons,
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// The dialog's size until the window is smaller.
 const WIDTH: f32 = 760.0;
@@ -268,13 +269,7 @@ impl AnalyzerForm {
                             answer.closed = true;
                         }
                         if self.trying() {
-                            theme::label(
-                                ui,
-                                tr.t("gui-analyzer-trying"),
-                                12.0,
-                                c().muted_fg,
-                                false,
-                            );
+                            theme::role(ui, Role::Secondary, tr.t("gui-analyzer-trying"));
                             theme::spinner(ui, 13.0);
                         }
                     });
@@ -308,15 +303,12 @@ impl AnalyzerForm {
             .clone()
             .unwrap_or_else(|| tr.t("gui-analyzer-the-default"));
         theme::row(ui, 40.0, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, tr.t("common-analyzer"), 16.0, c().fg, true);
-                theme::label(
+            layout::vbox(ui, 2.0, |ui| {
+                theme::role(ui, Role::PaneTitle, tr.t("common-analyzer"));
+                theme::role(
                     ui,
+                    Role::Secondary,
                     tr.t_args("gui-analyzer-for", &[Arg::text("target", &target)]),
-                    12.0,
-                    c().muted_fg,
-                    false,
                 );
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -361,7 +353,7 @@ impl AnalyzerForm {
                 self.draft.kind = KINDS[i];
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                theme::label(ui, tr.keys("Ctrl+← →"), 12.0, c().faint_fg, false);
+                theme::role(ui, Role::Faint, tr.keys("Ctrl+← →"));
             });
         });
     }
@@ -474,8 +466,9 @@ impl AnalyzerForm {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 theme::icon(ui, icons::INFO, 13.0, c().faint_fg);
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Faint,
                     tr.t_args(
                         "gui-analyzer-takes-no",
                         &[
@@ -483,9 +476,6 @@ impl AnalyzerForm {
                             Arg::text("what", or_list(tr, &lacks)),
                         ],
                     ),
-                    12.0,
-                    c().faint_fg,
-                    false,
                 );
             });
         }
@@ -744,8 +734,8 @@ impl AnalyzerForm {
     ) {
         let add = theme::row(ui, 28.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, title, 13.0, c().fg, true);
-            theme::label(ui, note, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Strong, title);
+            theme::role(ui, Role::Secondary, note);
             if group == Group::Tokenizer {
                 return None;
             }
@@ -964,7 +954,7 @@ impl AnalyzerForm {
                 TextField::new("analysis-shingle-min", &mut self.texts.shingle_min)
                     .width(64.0)
                     .show(ui);
-                theme::label(ui, tr.t("gui-analyzer-to"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-analyzer-to"));
                 TextField::new("analysis-shingle-max", &mut self.texts.shingle_max)
                     .width(64.0)
                     .show(ui);
@@ -1051,8 +1041,8 @@ fn standard(ui: &mut Ui) {
 fn wrapper_head(ui: &mut Ui, title: &str, summary: &str, on: bool) -> bool {
     theme::row(ui, 28.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::label(ui, summary, 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Strong, title);
+        theme::role(ui, Role::Secondary, summary);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let tr = crate::words::tr(ui.ctx());
             theme::switch(ui, on)
@@ -1064,18 +1054,16 @@ fn wrapper_head(ui: &mut Ui, title: &str, summary: &str, on: bool) -> bool {
 }
 
 fn form_row(ui: &mut Ui, label: &str, note: Option<&str>, control: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 16.0;
+    layout::hbox(ui, layout::GAP_L, |ui| {
         ui.vertical(|ui| {
             ui.set_width(LABEL);
             ui.spacing_mut().item_spacing.y = 2.0;
-            theme::label(ui, label, 13.0, c().fg, false);
+            theme::role(ui, Role::Body, label);
             if let Some(note) = note {
-                theme::label(ui, note, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, note);
             }
         });
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::hbox(ui, layout::GAP_S, |ui| {
             control(ui);
         });
     });
@@ -1151,7 +1139,7 @@ fn picker(
         } else {
             tr.t_args("gui-terms-of", &of(matches.len(), available.len()))
         };
-        theme::label(ui, caption, 12.0, c().faint_fg, false);
+        theme::role(ui, Role::Faint, caption);
         if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             chosen = matches
                 .first()

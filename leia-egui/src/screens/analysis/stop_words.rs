@@ -17,6 +17,7 @@ use leia_widgets::{
     icons,
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 const WIDTH: f32 = 600.0;
 /// How many of a field's words are listed, before "…".
@@ -225,7 +226,7 @@ impl StopWordsForm {
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width() - 40.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, tr.t("common-stop-words-title"), 16.0, c().fg, true);
+                theme::role(ui, Role::PaneTitle, tr.t("common-stop-words-title"));
                 theme::paragraph(ui, tr.t("gui-stop-words-body"), 12.0, c().muted_fg);
             });
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -243,7 +244,7 @@ impl StopWordsForm {
         let tr = &crate::words::tr(ui.ctx());
         theme::row(ui, 34.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("gui-stop-words-more-than"), 13.0, c().fg, false);
+            theme::role(ui, Role::Body, tr.t("gui-stop-words-more-than"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 // Drawn right to left: the choices in reverse.
@@ -266,7 +267,7 @@ impl StopWordsForm {
         let tr = &crate::words::tr(ui.ctx());
         theme::row(ui, 28.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("common-column-fields"), 13.0, c().fg, false);
+            theme::role(ui, Role::Body, tr.t("common-column-fields"));
             let note = if self.chosen.is_empty() {
                 tr.t("gui-stop-words-none-chosen")
             } else {
@@ -278,7 +279,7 @@ impl StopWordsForm {
                     ],
                 )
             };
-            theme::label(ui, note, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, note);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::small_button(ui, &tr.t("gui-stop-words-none"), Variant::Ghost).clicked() {
                     self.chosen.clear();
@@ -297,12 +298,11 @@ impl StopWordsForm {
                     for field in fields {
                         let on = self.chosen.contains(field);
                         ui.allocate_ui(egui::vec2(130.0, 20.0), |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 8.0;
+                            layout::hbox(ui, layout::GAP_S, |ui| {
                                 if theme::checkbox(ui, on).clicked() {
                                     toggle(&mut self.chosen, field, fields);
                                 }
-                                theme::truncated(ui, field.as_str(), 13.0, c().fg, false);
+                                theme::role_cut(ui, Role::Body, field.as_str());
                             });
                         });
                     }
@@ -332,9 +332,10 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
     let words: usize = with.iter().map(|f| f.words.len()).sum();
     let clear = theme::row(ui, 28.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, tr.t("gui-stop-words-found"), 13.0, c().fg, true);
-        theme::label(
+        theme::role(ui, Role::Strong, tr.t("gui-stop-words-found"));
+        theme::role(
             ui,
+            Role::Secondary,
             tr.t_args(
                 "gui-stop-words-found-summary",
                 &[
@@ -349,9 +350,6 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
                     Arg::number("max", i64::from(found.max_doc_freq)),
                 ],
             ),
-            12.0,
-            c().muted_fg,
-            false,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             theme::small_button(ui, &tr.t("gui-action-clear"), Variant::Ghost)
@@ -366,13 +364,12 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             for field in with {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::hbox_top(ui, layout::GAP_S, |ui| {
                     ui.allocate_ui(egui::vec2(96.0, 18.0), |ui| {
                         theme::truncated(ui, field.field.as_str(), 12.0, c().fg, true);
                     });
                     ui.allocate_ui(egui::vec2(28.0, 18.0), |ui| {
-                        theme::label(ui, field.words.len().to_string(), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, field.words.len().to_string());
                     });
                     theme::paragraph(ui, words_text(&field.words), 12.0, c().muted_fg);
                 });
