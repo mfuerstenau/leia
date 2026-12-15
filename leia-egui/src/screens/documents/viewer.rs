@@ -35,6 +35,7 @@ use leia_widgets::{
     text_select::{Selection, Spot, select_by_pointer},
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// The size of a value's text that `getDocument` sends at most: its cut (leia's ADR 0117).
 const CUT: i64 = 65_536;
@@ -1568,10 +1569,9 @@ impl Viewer {
         }
         let any = !self.values.is_empty();
         theme::row(ui, 40.0, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::truncated(ui, &self.field, 16.0, c().fg, true);
-                theme::label(ui, detail, 12.0, c().muted_fg, false);
+            layout::vbox(ui, 2.0, |ui| {
+                theme::role_cut(ui, Role::PaneTitle, &self.field);
+                theme::role(ui, Role::Secondary, detail);
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
@@ -1774,7 +1774,7 @@ impl Viewer {
         let count = self.values.len();
         let browse = self.browse.clone();
         theme::row(ui, 32.0, |ui| {
-            theme::truncated(ui, &status, 12.0, c().muted_fg, false);
+            theme::role_cut(ui, Role::Secondary, &status);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 // Past the last or the first value, the next or the previous document.
@@ -1791,8 +1791,9 @@ impl Viewer {
                     self.step(true);
                 }
                 if count > 1 {
-                    theme::label(
+                    theme::role(
                         ui,
+                        Role::Secondary,
                         tr.t_args(
                             "gui-viewer-value-of",
                             &[
@@ -1800,9 +1801,6 @@ impl Viewer {
                                 Arg::number("count", count as i64),
                             ],
                         ),
-                        12.0,
-                        c().muted_fg,
-                        false,
                     );
                 }
                 let previous_tip = match (self.current > 0, browse.filtered) {
@@ -1849,7 +1847,7 @@ impl Viewer {
                     ui.add_space(8.0);
                 }
                 self.go_to_line(ui, browse.max_doc);
-                theme::label(ui, tr.t("gui-documents-go-to"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-documents-go-to"));
             });
         });
     }
