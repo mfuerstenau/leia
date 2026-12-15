@@ -38,6 +38,7 @@ use leia_widgets::{
     alert::{Kind, alert},
     icons, keys, split,
     states::empty_state,
+    status,
     table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
     theme::{self, Tone, Variant, c},
 };
@@ -239,17 +240,7 @@ impl CommitsScreen {
                 &Nav::Commits.title(tr),
                 &tr.t("gui-commits-description"),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-commits-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-commits-not-started");
             return None;
         };
         let mut asks = Vec::new();
@@ -268,17 +259,7 @@ impl CommitsScreen {
         let mut out = None;
         match view.list {
             CommitsFetch::NotLoaded => {
-                theme::row(ui, 20.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::spinner(ui, 14.0);
-                    theme::label(
-                        ui,
-                        tr.t("common-commits-reading"),
-                        13.0,
-                        c().muted_fg,
-                        false,
-                    );
-                });
+                status::busy(ui, &tr.t("common-commits-reading"));
             }
             CommitsFetch::Failed => {
                 let error = words::opt(tr, &view.list_error).unwrap_or_default();
@@ -385,8 +366,8 @@ fn segments_table_id() -> egui::Id {
 fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i32> {
     let tr = &crate::words::tr(ui.ctx());
     let mut picked = None;
-    theme::row(ui, 52.0, |ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    layout::row(ui, 52.0, layout::GAP_S, |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             if view.indexes.len() > 1 {
                 let shown = view
                     .indexes
@@ -402,7 +383,7 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 theme::label(ui, Nav::Commits.title(tr), 20.0, c().fg, true);
-                theme::truncated(ui, subtitle(tr, view, opened), 13.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Label, subtitle(tr, view, opened));
             });
         });
     });
@@ -617,13 +598,8 @@ fn segments_pane(
         .as_ref()
         .filter(|_| !unreadable)
         .map(|c| &c.segments[..]);
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::role(ui, Role::Strong, tr.t("common-column-segments"));
-        if let Some(segments) = segments {
-            theme::role_cut(ui, Role::Secondary, segments_detail(tr, segments));
-        }
-    });
+    let detail = segments.map_or_else(String::new, |s| segments_detail(tr, s));
+    details::section(ui, &tr.t("common-column-segments"), &detail);
     if unreadable {
         empty_state(
             ui,
@@ -724,8 +700,7 @@ fn hints_summary(ui: &mut Ui, tr: &Tr, hints: &[Message]) -> bool {
         return false;
     }
     let count = i64::try_from(hints.len()).unwrap_or(i64::MAX);
-    theme::row(ui, SUMMARY_H, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, SUMMARY_H, 6.0, |ui| {
         let icon = theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
         let label = theme::role(
             ui,
@@ -952,23 +927,13 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
     if let Some(unreadable) = selected_unreadable(view) {
         theme::role(ui, Role::PaneTitle, &unreadable.segments_file);
         ui.add_space(8.0);
-        theme::paragraph(ui, tr.t("common-commits-could-not-read"), 12.0, c().red);
-        theme::paragraph(ui, &unreadable.message, 12.0, c().red);
+        theme::role_wrap(ui, Role::Error, tr.t("common-commits-could-not-read"));
+        theme::role_wrap(ui, Role::Error, &unreadable.message);
         return answer;
     }
     match view.details {
         CommitsFetch::NotLoaded => {
-            theme::row(ui, 20.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::spinner(ui, 14.0);
-                theme::label(
-                    ui,
-                    tr.t("common-commits-reading-commit"),
-                    13.0,
-                    c().muted_fg,
-                    false,
-                );
-            });
+            status::busy(ui, &tr.t("common-commits-reading-commit"));
             return answer;
         }
         CommitsFetch::Failed => {
@@ -1041,15 +1006,15 @@ fn commit_details(
     let tr = &crate::words::tr(ui.ctx());
     let commit = &details.commit;
     layout::vbox(ui, layout::GAP_XS, |ui| {
-        theme::row(ui, 24.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 24.0, layout::GAP_S, |ui| {
             theme::role_cut(ui, Role::PaneTitle, &commit.segments_file);
             if commit.current {
                 theme::badge(ui, &tr.t("gui-commits-badge-opened"), Tone::Success);
             }
         });
-        theme::paragraph(
+        theme::role_wrap(
             ui,
+            Role::Secondary,
             tr.t_args(
                 "common-commits-generation",
                 &[
@@ -1058,8 +1023,6 @@ fn commit_details(
                     Arg::text("lucene", &commit.lucene_version),
                 ],
             ),
-            12.0,
-            c().muted_fg,
         );
     });
     layout::vbox(ui, layout::GAP_XS, |ui| {
@@ -1118,10 +1081,12 @@ fn hints(ui: &mut Ui, tr: &Tr, hints: &[Message]) {
     }
     layout::vbox(ui, 6.0, |ui| {
         for hint in hints {
-            layout::hbox_top(ui, layout::GAP_S, |ui| {
-                theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
-                theme::paragraph(ui, words::text(tr, hint), 12.0, c().fg);
-            });
+            status::hint(
+                ui,
+                icons::ALERT_TRIANGLE,
+                Tone::Warning,
+                &words::text(tr, hint),
+            );
         }
     });
 }
@@ -1141,8 +1106,7 @@ fn segment_details(
     let version = segment.lucene_version.as_str();
     let mut jump = false;
     layout::vbox(ui, layout::GAP_XS, |ui| {
-        theme::row(ui, 24.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+        layout::row(ui, 24.0, 10.0, |ui| {
             theme::role(ui, Role::PaneTitle, &segment.name);
             theme::role_cut(
                 ui,
@@ -1165,7 +1129,7 @@ fn segment_details(
             }
             None => "common-commits-lucene-codec",
         };
-        theme::paragraph(ui, tr.t_args(key, &lucene), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t_args(key, &lucene));
     });
     if let Some(documents) = documents.filter(|d| d.segment == segment.name) {
         layout::vbox(ui, 6.0, |ui| {
@@ -1189,7 +1153,7 @@ fn segment_details(
             };
             jump = button.clicked();
             if let Some(note) = &documents.note {
-                theme::paragraph(ui, words::text(tr, note), 12.0, c().muted_fg);
+                theme::role_wrap(ui, Role::Secondary, words::text(tr, note));
             }
         });
     }
@@ -1321,11 +1285,10 @@ fn segment_details(
     theme::rule(ui);
     details::section(ui, &tr.t("common-commits-field-formats"), "");
     if let Some(error) = &segment.field_infos_error {
-        theme::paragraph(
+        theme::role_wrap(
             ui,
+            Role::Error,
             tr.t_args("common-commits-unreadable", &[Arg::text("error", error)]),
-            12.0,
-            c().red,
         );
     } else {
         let kinds = field_formats(tr, &segment.field_formats);
@@ -1335,12 +1298,11 @@ fn segment_details(
         for (kind, formats) in kinds {
             for (format, fields) in formats {
                 layout::vbox(ui, 2.0, |ui| {
-                    theme::row(ui, 16.0, |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                    layout::row(ui, 16.0, layout::GAP_S, |ui| {
                         theme::label(ui, &kind, 12.0, c().fg, true);
                         theme::mono(ui, &format, c().blue);
                     });
-                    theme::paragraph(ui, fields.join(", "), 12.0, c().muted_fg);
+                    theme::role_wrap(ui, Role::Secondary, fields.join(", "));
                 });
             }
         }
@@ -1386,17 +1348,16 @@ fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
     layout::vbox(ui, layout::GAP_XS, |ui| {
         let (name_w, size_w, segment_w) = file_columns(ui.available_width(), with_segment);
         for file in files {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = FILE_GAP;
-                fixed(ui, name_w, Align::Min, |ui| {
+            layout::row(ui, 18.0, FILE_GAP, |ui| {
+                layout::cell(ui, name_w, 18.0, Align::Center, |ui| {
                     mono_truncated(ui, &file.name, c().fg);
                 });
-                fixed(ui, size_w, Align::Max, |ui| match file.size {
+                layout::cell_right(ui, size_w, 18.0, |ui| match file.size {
                     Some(bytes) => theme::role(ui, Role::Secondary, size(tr, bytes)),
                     None => theme::role(ui, Role::Error, tr.t("common-commits-file-missing")),
                 });
                 if with_segment {
-                    fixed(ui, segment_w, Align::Min, |ui| {
+                    layout::cell(ui, segment_w, 18.0, Align::Center, |ui| {
                         theme::role_cut(ui, Role::Faint, file.segment.as_deref().unwrap_or(""));
                     });
                 }
@@ -1419,26 +1380,25 @@ fn disk_usage(ui: &mut Ui, tr: &Tr, usage: &DiskUsage) {
         }
         let (name_w, bar_w, size_w, share_w) = disk_columns(ui.available_width());
         for group in &usage.groups {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = FILE_GAP;
-                fixed(ui, name_w, Align::Min, |ui| {
+            layout::row(ui, 18.0, FILE_GAP, |ui| {
+                layout::cell(ui, name_w, 18.0, Align::Center, |ui| {
                     theme::role_cut(ui, Role::Small, words::text(tr, &group.name));
                 });
                 if bar_w > 0.0 {
-                    fixed(ui, bar_w, Align::Min, |ui| {
+                    layout::cell(ui, bar_w, 18.0, Align::Center, |ui| {
                         share_bar(ui, bar_w, share_width(group.bytes, usage.bytes, bar_w));
                     });
                 }
-                fixed(ui, size_w, Align::Max, |ui| {
+                layout::cell_right(ui, size_w, 18.0, |ui| {
                     theme::role(ui, Role::Secondary, size(tr, group.bytes));
                 });
-                fixed(ui, share_w, Align::Max, |ui| {
+                layout::cell_right(ui, share_w, 18.0, |ui| {
                     theme::role(ui, Role::Secondary, words::text(tr, &group.share));
                 });
             });
         }
         for note in &usage.notes {
-            theme::paragraph(ui, words::text(tr, note), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, words::text(tr, note));
         }
     });
 }
@@ -1500,19 +1460,6 @@ fn file_columns(width: f32, with_segment: bool) -> (f32, f32, f32) {
     let segment = if with_segment { 56.0 } else { 0.0 };
     let gaps = FILE_GAP * if with_segment { 2.0 } else { 1.0 };
     ((width - size - segment - gaps).max(60.0), size, segment)
-}
-
-/// A cell `width` wide, its content at `align`.
-fn fixed<R>(ui: &mut Ui, width: f32, align: Align, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let layout = match align {
-        Align::Max => Layout::right_to_left(Align::Center),
-        _ => Layout::left_to_right(Align::Center),
-    };
-    ui.allocate_ui_with_layout(vec2(width, 18.0), layout, |ui| {
-        ui.set_width(width);
-        add(ui)
-    })
-    .inner
 }
 
 /// A monospace line cut short with "…" where it doesn't fit; its copy menu copies it whole.

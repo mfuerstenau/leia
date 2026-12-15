@@ -228,6 +228,24 @@ impl Nav {
     }
 }
 
+/// Before a screen session's first view: why it couldn't start, under `title_key`'s headline, or
+/// a spinner while it starts.
+pub fn starting(ui: &mut egui::Ui, error: Option<&crate::rpc::RpcError>, title_key: &str) {
+    match error {
+        Some(error) => {
+            let tr = crate::words::tr(ui.ctx());
+            leia_widgets::alert::alert(
+                ui,
+                leia_widgets::alert::Kind::Error,
+                &tr.t(title_key),
+                &error.message,
+                &[],
+            );
+        }
+        None => leia_widgets::theme::spinner(ui, 16.0),
+    }
+}
+
 /// A feature flag as words, for the badges of an opened index and for what an index lacks.
 pub fn feature_name(tr: &crate::i18n::Tr, feature: Feature) -> String {
     tr.t(match feature {

@@ -108,7 +108,7 @@ use crate::{
 };
 use leia_widgets::{
     input, keys, states,
-    theme::{self, Theme},
+    theme::{self, Role, Theme},
 };
 
 #[derive(Clone)]
@@ -1593,22 +1593,14 @@ impl App {
                         _ => {
                             if let Some(opened) = &opened {
                                 if !compact {
-                                    theme::label(
+                                    theme::role(
                                         ui,
+                                        Role::Secondary,
                                         shell::file_name(&opened.path),
-                                        12.0,
-                                        theme::c().muted_fg,
-                                        false,
                                     );
                                 }
                             } else if !compact {
-                                theme::label(
-                                    ui,
-                                    tr.t("gui-shell-no-index"),
-                                    12.0,
-                                    theme::c().faint_fg,
-                                    false,
-                                );
+                                theme::role(ui, Role::Faint, tr.t("gui-shell-no-index"));
                             }
                         }
                     }

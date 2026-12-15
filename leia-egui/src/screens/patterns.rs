@@ -752,7 +752,7 @@ impl PatternsScreen {
             ui.vertical(|ui| {
                 ui.set_width(right);
                 ui.spacing_mut().item_spacing.y = 10.0;
-                theme::row(ui, 34.0, |ui| {
+                layout::row(ui, 34.0, layout::GAP_S, |ui| {
                     theme::role(ui, Role::Strong, "Scrolled above the slice")
                 });
                 let answer = Table::new("terms/past", &TERM_COLUMNS)
@@ -939,7 +939,7 @@ impl PatternsScreen {
             },
             |ui| {
                 ui.spacing_mut().item_spacing.y = 12.0;
-                theme::row(ui, 40.0, |ui| {
+                layout::row(ui, 40.0, layout::GAP_S, |ui| {
                     layout::vbox(ui, 2.0, |ui| {
                         theme::role(ui, Role::PaneTitle, &selected.term);
                         theme::role(
@@ -952,7 +952,7 @@ impl PatternsScreen {
                             ),
                         );
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
                         theme::small_button(ui, "Search", Variant::Outline);
                     });
                 });
@@ -1221,8 +1221,7 @@ impl PatternsScreen {
                 .show(ui);
         });
         let open = std::mem::take(&mut self.open_once);
-        theme::row(ui, 32.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 32.0, layout::GAP_S, |ui| {
             let parser = popover::popover_button(ui, "Parser");
             let draft = &mut self.draft;
             match popover::popover_form(
@@ -1245,10 +1244,10 @@ impl PatternsScreen {
             ] {
                 let button = popover::popover_button(ui, name);
                 popover::popover_form(ui, &button, name, description, 320.0, false, |ui| {
-                    theme::paragraph(ui, "Not on this test screen.", 13.0, c().muted_fg);
+                    theme::role_wrap(ui, Role::Label, "Not on this test screen.");
                 });
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 theme::role(ui, Role::Secondary, "412 hits");
             });
         });
@@ -1282,12 +1281,12 @@ fn parser_rows(ui: &mut Ui, draft: &mut Parser) {
     popover::form_row(ui, "Phrase slop", |ui| {
         TextField::new("slop", &mut draft.slop).width(80.0).show(ui);
     });
-    theme::row(ui, 36.0, |ui| {
+    layout::row(ui, 36.0, layout::GAP_S, |ui| {
         layout::vbox(ui, 2.0, |ui| {
             theme::role(ui, Role::Body, "Leading wildcard");
             theme::role(ui, Role::Secondary, "*ing reads every term of the field.");
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             if theme::switch(ui, draft.wildcard).clicked() {
                 draft.wildcard = !draft.wildcard;
             }
@@ -1500,7 +1499,7 @@ fn field_cell(ui: &mut Ui, field: &OverviewField, column: usize, _: RowState) {
             theme::label(ui, field.name, 13.0, c().fg, field.name == "body");
         }
         1 => {
-            theme::label(ui, field.kind, 13.0, c().muted_fg, false);
+            theme::role(ui, Role::Label, field.kind);
         }
         _ => match field.terms {
             "queued" => {
@@ -1568,8 +1567,8 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
     let tr = &crate::words::tr(ui.ctx());
     match column {
         0 => theme::role(ui, Role::Body, num(tr, hit.doc)),
-        1 => theme::label(ui, format!("{:.2}", hit.score), 13.0, c().muted_fg, false),
-        3 => theme::label(ui, hit.title, 13.0, c().muted_fg, false),
+        1 => theme::role(ui, Role::Label, format!("{:.2}", hit.score)),
+        3 => theme::role(ui, Role::Label, hit.title),
         _ => return,
     };
 }
@@ -1578,7 +1577,7 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
 
 /// A number with its thousands apart, as the frames write it.
 fn caption(ui: &mut Ui, text: &str) {
-    theme::paragraph(ui, text, 12.0, c().faint_fg);
+    theme::role_wrap(ui, Role::Faint, text);
 }
 
 fn section(ui: &mut Ui, title: &str, description: &str, add: impl FnOnce(&mut Ui)) {

@@ -42,8 +42,9 @@ use crate::{
 use leia_widgets::{
     alert::{Kind, alert},
     bands::{self, Foot},
+    details,
     field::{TextField, select},
-    icons, split, states,
+    icons, split, states, status,
     table::{
         self, Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed,
     },
@@ -346,17 +347,7 @@ impl TermsScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Terms.title(tr), &tr.t("gui-terms-description"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-terms-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-terms-not-started");
             return None;
         };
         self.follow_seek(&view);
@@ -379,11 +370,7 @@ impl TermsScreen {
             );
         }
         if let Some(note) = words::opt(tr, &view.note) {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
-                theme::role(ui, Role::Secondary, note);
-            });
+            status::hint(ui, icons::INFO, Tone::Neutral, &note);
         }
         if view.rows.is_empty() {
             ui.add_space(40.0);
@@ -619,10 +606,9 @@ fn open_document_or_search(
 ) -> (Option<documents::Show>, Option<search::Show>) {
     let tr = &crate::words::tr(ui.ctx());
     let mut searched = None;
-    let show = theme::row(ui, 32.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+    let show = layout::row(ui, 32.0, 10.0, |ui| {
         if search && let Some(term) = &view.search {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            layout::at_right(ui, 10.0, |ui| {
                 let button = theme::small_button(ui, &Nav::Search.title(tr), Variant::Ghost)
                     .on_hover_text(tr.t_args(
                         "gui-terms-search-tip",
@@ -643,7 +629,6 @@ fn open_document_or_search(
                 })
                 .inner
             })
-            .inner
         } else {
             open_document_row(ui, view, postings)
         }
@@ -1115,9 +1100,8 @@ fn field_select(ui: &mut Ui, view: &TermsView) -> Option<usize> {
         .and_then(|r| usize::try_from(r).ok())
         .and_then(|i| names.get(i))
         .map_or("", String::as_str);
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        theme::label(ui, tr.t("common-column-field"), 13.0, c().muted_fg, false);
+    layout::row(ui, 36.0, 10.0, |ui| {
+        theme::role(ui, Role::Label, tr.t("common-column-field"));
         let chosen = select(ui, "terms-field", 260.0, shown, &options);
         if let Some(row) = selected_row(view) {
             theme::badge(ui, &holds(tr, row), Tone::Neutral);
@@ -1364,16 +1348,10 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
                     theme::truncated(ui, &entry.term, 13.0, color, false);
                 }
                 1 => {
-                    theme::label(ui, num(tr, entry.doc_freq), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, entry.doc_freq));
                 }
                 _ => {
-                    theme::label(
-                        ui,
-                        freq_text(tr, entry.total_term_freq),
-                        13.0,
-                        c().muted_fg,
-                        false,
-                    );
+                    theme::role(ui, Role::Label, freq_text(tr, entry.total_term_freq));
                 }
             },
             |entry: &TermEntry| {
@@ -1455,11 +1433,10 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             bands::head(ui, &postings.term.value, &postings_sub(tr, postings));
             let filter = view.filter?;
             let mut only = None;
-            theme::row(ui, 26.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::row(ui, 26.0, layout::GAP_S, |ui| {
                 theme::icon(ui, icons::LIST_FILTER, 13.0, c().fg);
                 theme::label(ui, tr.t("gui-terms-documents-filter"), 12.0, c().fg, true);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     let switch = theme::switch(ui, view.only_filtered).on_hover_text(
                         tr.t_args("gui-terms-only-tip", &[Arg::key("key", "Ctrl+Shift+F")]),
                     );
@@ -1563,7 +1540,7 @@ fn postings_table(
                     }
                     1 => {
                         let freq = posting.freq.map_or_else(|| NONE.into(), |n| num(tr, n));
-                        theme::label(ui, freq, 13.0, c().muted_fg, false);
+                        theme::role(ui, Role::Label, freq);
                     }
                     _ => {
                         if posting.deleted {
@@ -1666,8 +1643,7 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
             if let Some(sample) = sample
                 && let Some(formatted) = ctx.points.formatted(field, sample)
             {
-                theme::row(ui, 36.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::row(ui, 36.0, layout::GAP_S, |ui| {
                     theme::role(ui, Role::Secondary, tr.t("gui-terms-shown-as"));
                     let names: Vec<String> = formatted
                         .encodings
@@ -1768,7 +1744,7 @@ fn tree_table(
                     theme::role(ui, Role::Error, tr.t("common-failed"))
                         .on_hover_text(words::text(tr, error));
                 } else {
-                    theme::label(ui, num(tr, cell.size), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, cell.size));
                 }
             },
             |cell: &PointTreeRow| {
@@ -1893,13 +1869,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                             theme::label(ui, num(tr, point.doc_id), 13.0, color, false);
                         }
                         1 => {
-                            theme::truncated(
-                                ui,
-                                ctx.points.text(field, &point.value),
-                                13.0,
-                                c().muted_fg,
-                                false,
-                            );
+                            theme::role_cut(ui, Role::Label, ctx.points.text(field, &point.value));
                         }
                         _ => {
                             if point.deleted {
@@ -2309,8 +2279,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ctx,
         |ui| {
             bands::head(ui, &title, &format!("{segment} · {levels}{deleted}"));
-            theme::row(ui, 36.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            layout::row(ui, 36.0, 6.0, |ui| {
                 let back = ui
                     .add_enabled_ui(graph.walk.len() > 1, |ui| {
                         theme::small_button(ui, &tr.t("gui-action-back"), Variant::Ghost)
@@ -2395,13 +2364,7 @@ fn neighbours_table(
                         theme::role(ui, Role::Secondary, format!("L{}", node.top_level));
                     }
                     4 => {
-                        theme::label(
-                            ui,
-                            score_text(&n.neighbour.score),
-                            13.0,
-                            c().muted_fg,
-                            false,
-                        );
+                        theme::role(ui, Role::Label, score_text(&n.neighbour.score));
                     }
                     _ => {
                         if node.deleted {
@@ -2583,8 +2546,7 @@ fn doc_values_pane(
                 .filter(|v| values_listed(v))?;
             let mut searched = None;
             if let Some(search) = docs.and_then(|d| d.search.as_ref()) {
-                theme::row(ui, 32.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
+                layout::row(ui, 32.0, 10.0, |ui| {
                     let value = search.values.first().map_or("", String::as_str);
                     if can_search {
                         let button =
@@ -2634,8 +2596,7 @@ fn number_line(ui: &mut Ui, number: DocValuesNumber) -> Option<DocValuesNumber> 
         DocValuesNumber::Float,
         DocValuesNumber::SortableFloat,
     ];
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 36.0, layout::GAP_S, |ui| {
         theme::role(ui, Role::Secondary, tr.t("gui-terms-shown-as"));
         let names: Vec<String> = NUMBERS
             .iter()
@@ -2734,7 +2695,7 @@ fn values_list(
                     };
                     theme::truncated(ui, &entry.value.value, 13.0, color, false);
                 } else {
-                    theme::label(ui, num(tr, entry.segments), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, entry.segments));
                 }
             },
             |entry: &DocValueEntry| vec![entry.value.value.clone(), entry.segments.to_string()],
@@ -2816,19 +2777,15 @@ fn doc_values_details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane 
 /// A section's title with its button at the right, while nothing runs, which Ctrl and `key`
 /// press too, outside a text field.
 fn section_head(ui: &mut Ui, title: &str, button: Option<&str>, key: Key) -> bool {
-    theme::row(ui, 28.0, |ui| {
-        theme::role(ui, Role::Strong, title);
+    details::section_with(ui, title, "", |ui| {
         let Some(button) = button else {
             return false;
         };
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let response = theme::small_button(ui, button, Variant::Outline);
-            leia_widgets::keys::cap(&response, key.name());
-            response.clicked()
-                || (!leia_widgets::keys::typing(ui.ctx())
-                    && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, key)))
-        })
-        .inner
+        let response = theme::small_button(ui, button, Variant::Outline);
+        leia_widgets::keys::cap(&response, key.name());
+        response.clicked()
+            || (!leia_widgets::keys::typing(ui.ctx())
+                && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, key)))
     })
 }
 
@@ -2839,14 +2796,13 @@ fn stat_line(ui: &mut Ui, label: &str, value: &str) {
 
 /// A label after the mark of its colour in a bar, if any, and its value at the right.
 fn marked_line(ui: &mut Ui, mark: Option<egui::Color32>, label: &str, value: &str) {
-    theme::row(ui, 18.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, 18.0, 6.0, |ui| {
         if let Some(color) = mark {
             let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
             ui.painter().rect_filled(rect, 2.0, color);
         }
         theme::role_cut(ui, Role::Secondary, label);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        layout::at_right(ui, 6.0, |ui| {
             theme::role(ui, Role::Small, value);
         });
     });
@@ -2881,7 +2837,7 @@ fn count_section(ui: &mut Ui, docs: &TermsDocValues) -> Option<DocValuesOp> {
     let mut asked = section_head(ui, &tr.t("gui-terms-dv-count"), button.as_deref(), Key::A)
         .then_some(DocValuesOp::Count);
     let Some(stats) = stats else {
-        theme::paragraph(ui, tr.t("gui-terms-dv-count-body"), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-terms-dv-count-body"));
         return asked;
     };
     if runs {
@@ -2989,7 +2945,7 @@ fn count_lines(
                     let color = if *binary { c().muted_fg } else { c().fg };
                     theme::truncated(ui, value, 13.0, color, false);
                 } else {
-                    theme::label(ui, num(tr, *documents), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, *documents));
                 }
             },
             |(value, documents, _): &(String, i64, bool)| {
@@ -3012,7 +2968,7 @@ fn compare_section(ui: &mut Ui, docs: &TermsDocValues) -> Option<DocValuesOp> {
     let mut asked = section_head(ui, &tr.t("gui-terms-dv-against"), button.as_deref(), Key::K)
         .then_some(DocValuesOp::Compare);
     let Some(comparison) = comparison else {
-        theme::paragraph(ui, tr.t("gui-terms-dv-compare-body"), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-terms-dv-compare-body"));
         return asked;
     };
     if runs {
@@ -3046,10 +3002,7 @@ fn comparison_lines(
     let tr = &crate::words::tr(ui.ctx());
     // What it means first, where the pane shows it without a scroll.
     if let Some(summary) = words::opt(tr, &comparison.summary) {
-        layout::hbox_top(ui, layout::GAP_S, |ui| {
-            theme::icon(ui, icons::INFO, 13.0, c().fg);
-            theme::paragraph(ui, summary, 12.0, c().fg);
-        });
+        status::hint(ui, icons::INFO, Tone::Info, &summary);
     }
     shares_bar(ui, outcome);
     for (key, count, color) in shares(outcome) {
@@ -3067,7 +3020,7 @@ fn comparison_lines(
         }
         theme::role(ui, Role::Secondary, tr.t(key));
         let shown: Vec<&str> = values.iter().map(|v| v.value.as_str()).collect();
-        theme::paragraph(ui, shown.join(", "), 12.0, c().fg);
+        theme::role_wrap(ui, Role::Small, shown.join(", "));
     }
 }
 

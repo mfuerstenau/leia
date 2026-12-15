@@ -82,22 +82,21 @@ fn child(ui: &mut Ui, rect: Rect, layout: Layout, clip: Rect) -> Ui {
 pub fn head(ui: &mut Ui, title: &str, sub: &str) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
-        crate::theme::truncated(ui, title, 16.0, crate::theme::c().fg, true);
-        crate::theme::truncated(ui, sub, 12.0, crate::theme::c().muted_fg, false);
+        crate::theme::role_cut(ui, crate::theme::Role::PaneTitle, title);
+        crate::theme::role_cut(ui, crate::theme::Role::Secondary, sub);
     });
 }
 
 /// A pane's [`head`] with `action` at its right, such as a button; answers the action's.
 pub fn head_with<R>(ui: &mut Ui, title: &str, sub: &str, action: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal_top(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+        crate::layout::at_right_top(ui, |ui| {
             let answer = action(ui);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 head(ui, title, sub);
             });
             answer
         })
-        .inner
     })
     .inner
 }

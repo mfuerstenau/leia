@@ -12,9 +12,10 @@ use crate::{
     window,
 };
 use leia_widgets::button::{Button, IconButton, Size};
+use leia_widgets::layout;
 use leia_widgets::{
     icons, keys,
-    theme::{self, Tone, Variant},
+    theme::{self, Role, Tone, Variant},
 };
 
 pub const SIDEBAR: f32 = 232.0;
@@ -204,20 +205,8 @@ fn footer(
             // Bottom up: the last line first.
             match opened {
                 None => {
-                    theme::label(
-                        ui,
-                        tr.t("gui-shell-no-index-hint"),
-                        12.0,
-                        theme::c().faint_fg,
-                        false,
-                    );
-                    theme::label(
-                        ui,
-                        tr.t("gui-shell-no-index-open"),
-                        12.0,
-                        theme::c().faint_fg,
-                        false,
-                    );
+                    theme::role(ui, Role::Faint, tr.t("gui-shell-no-index-hint"));
+                    theme::role(ui, Role::Faint, tr.t("gui-shell-no-index-open"));
                     theme::label(
                         ui,
                         tr.t("gui-shell-no-index"),
@@ -232,12 +221,10 @@ fn footer(
                     } else {
                         "gui-shell-no-reader"
                     };
-                    theme::label(
+                    theme::role(
                         ui,
+                        Role::Secondary,
                         tr.t_args(key, &[Arg::text("version", &opened.lucene_runtime)]),
-                        12.0,
-                        theme::c().muted_fg,
-                        false,
                     );
                     ui.add(
                         egui::Label::new(theme::text(
@@ -460,15 +447,12 @@ fn item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
         .inner_margin(Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
+            layout::hbox(ui, 10.0, |ui| {
                 let color = colors(active, blocked);
-                ui.spacing_mut().item_spacing.x = 10.0;
                 theme::icon(ui, place.icon(), 15.0, color);
                 theme::label(ui, place.title(tr), 13.0, color, active);
                 if keys::shown(ui.ctx()) {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::kbd(ui, place.key())
-                    });
+                    layout::at_right(ui, layout::GAP_S, |ui| theme::kbd(ui, place.key()));
                 }
             });
         })
@@ -592,10 +576,10 @@ pub fn titlebar(
             ui.add_space(4.0);
         }
         if !theme::compact(ui) {
-            theme::label(ui, "leia", 13.0, theme::c().muted_fg, false); // not words: the product's name
+            theme::role(ui, Role::Label, "leia"); // not words: the product's name
             theme::label(ui, "/", 13.0, theme::c().faint_fg, false);
         }
-        theme::label(ui, place.title(tr), 13.0, theme::c().fg, true);
+        theme::role(ui, Role::Strong, place.title(tr));
         // The right side is laid out left to right, so that Tab visits it in the order it is seen,
         // and pushed right by its width in the last frame; a change of that width draws again.
         let id = egui::Id::unique("titlebar-right");

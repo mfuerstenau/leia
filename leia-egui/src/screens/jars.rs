@@ -31,7 +31,7 @@ use leia_widgets::{
     table::{Column, Height, SortKey, Table, WholeRows, Width},
     theme::{self, Variant, c},
 };
-use leia_widgets::{layout, theme::Role};
+use leia_widgets::{details::Props, layout, theme::Role};
 
 /// What the jars' button picks: a jar, or a folder of them.
 const JAR: Browse = Browse::Open {
@@ -264,7 +264,7 @@ impl JarsScreen {
                 Some(error) => {
                     layout::hbox(ui, layout::GAP_S, |ui| {
                         theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                        theme::paragraph(ui, error.text(tr), 12.0, c().red);
+                        theme::role_wrap(ui, Role::Error, error.text(tr));
                     });
                 }
                 None => {
@@ -451,12 +451,7 @@ fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
             layout::vbox(ui, 6.0, |ui| {
                 theme::role(ui, Role::Strong, &title);
                 for (kind, names) in &lines {
-                    layout::hbox_top(ui, layout::GAP_S, |ui| {
-                        ui.allocate_ui(egui::vec2(110.0, 16.0), |ui| {
-                            theme::role(ui, Role::Secondary, kind);
-                        });
-                        theme::paragraph(ui, names, 12.0, c().fg);
-                    });
+                    Props::new(110.0).wrap().row(ui, kind, names);
                 }
             });
         });

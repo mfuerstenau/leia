@@ -45,6 +45,7 @@ use crate::{
 };
 use leia_widgets::button::{IconButton, Size, menu_item};
 use leia_widgets::details::{self, Props};
+use leia_widgets::status;
 use leia_widgets::{
     alert::{Kind, alert},
     bar::{self, Side},
@@ -556,17 +557,7 @@ impl SearchScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Search.title(tr), &tr.t("gui-search-description"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-search-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-search-not-started");
             return;
         };
         self.follow(&view);
@@ -586,8 +577,7 @@ impl SearchScreen {
         let line = self.query_bar(ui, &view, &mut asks);
         self.options_bar(ui, &view, features, &mut asks);
         if let Some(error) = words::opt(tr, &view.line_error) {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            layout::row(ui, 18.0, 6.0, |ui| {
                 theme::icon(ui, icons::ALERT_CIRCLE, 13.0, c().red);
                 theme::role_cut(ui, Role::Error, &error);
             });
@@ -639,9 +629,9 @@ impl SearchScreen {
         let compact = ui.available_width() < NARROW;
         let mut line = None;
         if compact {
-            theme::row(ui, 34.0, |ui| mode_and_field(ui, view, asks));
+            layout::row(ui, 34.0, layout::GAP_S, |ui| mode_and_field(ui, view, asks));
         }
-        theme::row(ui, field::HEIGHT, |ui| {
+        layout::row(ui, field::HEIGHT, layout::GAP_S, |ui| {
             if !compact {
                 mode_and_field(ui, view, asks);
             }
@@ -666,11 +656,9 @@ impl SearchScreen {
             }
         });
         if view.mode == SearchMode::Knn {
-            theme::row(ui, 34.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+            layout::row(ui, 34.0, 10.0, |ui| {
                 theme::role(ui, Role::Secondary, tr.t("common-feature-filter"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
+                layout::at_right(ui, 10.0, |ui| {
                     let exact = theme::switch(ui, view.knn_exact);
                     keys::cap(&exact, "E");
                     if exact.clicked() {
@@ -875,11 +863,10 @@ impl SearchScreen {
                 });
                 if !self.explain_doc.is_empty() && doc_id.is_none() {
                     let last = (view.max_doc - 1).max(0).to_string();
-                    theme::paragraph(
+                    theme::role_wrap(
                         ui,
+                        Role::Error,
                         tr.t_args("gui-search-explain-doc-range", &[Arg::text("last", &last)]),
-                        12.0,
-                        c().red,
                     );
                 }
             },
@@ -2002,7 +1989,7 @@ fn asked_details(
             None if explanation.match_ => tr.t("common-search-explain-beyond"),
             None => tr.t("common-search-explain-no-match"),
         };
-        theme::paragraph(ui, outcome, 13.0, c().fg);
+        theme::role_wrap(ui, Role::Body, outcome);
     }
     theme::rule(ui);
     explained(ui, view, features, explain, folds, asks);
@@ -2042,8 +2029,7 @@ fn explanation_section(
         .as_ref()
         .filter(|e| explain.error.is_none() && !e.details.is_empty());
     let Some(explanation) = foldable else {
-        theme::row(ui, Size::Compact.height(), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
             theme::role(ui, Role::Strong, tr.t("gui-search-explanation"));
             theme::role_cut(ui, Role::Secondary, &detail);
             if let Some(pinned) = pin {
@@ -2054,8 +2040,7 @@ fn explanation_section(
         });
         return explanation_body(ui, explain, folds);
     };
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
         theme::role(ui, Role::Strong, tr.t("gui-search-explanation"));
         theme::role_cut(ui, Role::Secondary, &detail);
         theme::trailing(ui, egui::Id::unique("search-explanation-folds"), |ui| {
@@ -2086,13 +2071,12 @@ fn explanation_section(
 fn explanation_body(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
     let tr = &crate::words::tr(ui.ctx());
     match (&explain.error, &explain.explanation) {
-        (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
+        (Some(error), _) => {
+            theme::role_wrap(ui, Role::Error, words::text(tr, error));
+        }
         (None, Some(explanation)) => explanation_tree(ui, explanation, folds),
         (None, None) => {
-            theme::row(ui, 20.0, |ui| {
-                theme::spinner(ui, 13.0);
-                theme::role(ui, Role::Secondary, tr.t("common-search-explaining"));
-            });
+            status::busy_hint(ui, &tr.t("common-search-explaining"));
         }
     }
 }
@@ -2167,12 +2151,11 @@ fn explained(
                     .is_some_and(|p| p.doc_id == explain.doc_id)
             });
             if pin == Some(true) {
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Secondary,
                     crate::words::tr(ui.ctx())
                         .t_args("gui-search-pinned-hint", &[Arg::key("key", "Ctrl+X")]),
-                    12.0,
-                    c().muted_fg,
                 );
             }
             folds.shown.depth = None;
@@ -2201,8 +2184,7 @@ fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks
                 ),
                 None => tr.t("common-search-why-looking"),
             };
-            theme::row(ui, Size::Small.height(), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::row(ui, Size::Small.height(), layout::GAP_S, |ui| {
                 theme::spinner(ui, 13.0);
                 theme::role_cut(ui, Role::Secondary, &doing);
                 theme::trailing(ui, egui::Id::unique("search-why-cancel"), |ui| {
@@ -2213,10 +2195,10 @@ fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks
                 });
             });
         } else if why.hints.is_empty() && why.error.is_none() {
-            theme::paragraph(ui, tr.t("common-search-why-none"), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, tr.t("common-search-why-none"));
         }
         if let Some(error) = &why.error {
-            theme::paragraph(ui, words::text(tr, error), 12.0, c().red);
+            theme::role_wrap(ui, Role::Error, words::text(tr, error));
         }
     });
 }
@@ -2271,7 +2253,7 @@ fn why_hint(
         let width = (ui.available_width() - room).max(80.0);
         ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
             ui.set_width(width);
-            theme::paragraph(ui, words::text(tr, &hint.message), 12.0, c().fg);
+            theme::role_wrap(ui, Role::Small, words::text(tr, &hint.message));
         });
         if let Some((glyph, label, tip, ask)) = link
             && link_button(glyph, &label)
@@ -2295,8 +2277,7 @@ fn link_button<'a>(glyph: &'a str, label: &'a str) -> leia_widgets::button::Butt
 /// A hit not explained yet while another is pinned: which one, and Unpin.
 fn pinned_strip(ui: &mut Ui, pinned: &SearchExplain, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
         theme::icon(ui, icons::PIN, 13.0, c().muted_fg);
         theme::role_cut(
             ui,
@@ -2332,8 +2313,7 @@ fn compare_section(
     let tr = &crate::words::tr(ui.ctx());
     let pinned_doc = comparison.pinned_doc.to_string();
     let shown_doc = comparison.shown_doc.to_string();
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
         theme::role(
             ui,
             Role::Strong,
@@ -2517,7 +2497,7 @@ fn hit_details(
     let Some((list, hit)) = selected_hit(view) else {
         if view.submitted.is_none() {
             details::section(ui, &mode_title(tr, view.mode), "");
-            theme::paragraph(ui, mode_help(tr, view.mode), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, mode_help(tr, view.mode));
             settings_props(ui, view);
         }
         return;
@@ -2532,8 +2512,7 @@ fn hit_details(
         ],
     );
     head(ui, view, features, hit.doc_id, &words, open_go_to, asks);
-    theme::row(ui, 32.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, 32.0, 6.0, |ui| {
         let can_view = features.contains(&Feature::Highlight) && !hit.highlights.is_empty();
         let viewing = ui
             .add_enabled_ui(can_view, |ui| {
@@ -2574,8 +2553,7 @@ fn hit_details(
         );
         for highlight in &hit.highlights {
             layout::vbox(ui, layout::GAP_XS, |ui| {
-                theme::row(ui, 18.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::row(ui, 18.0, layout::GAP_S, |ui| {
                     theme::role(ui, Role::Strong, &highlight.field);
                     theme::role_cut(
                         ui,
@@ -2765,9 +2743,8 @@ fn head(
 ) {
     let tr = &crate::words::tr(ui.ctx());
     layout::vbox(ui, layout::GAP_XS, |ui| {
-        theme::row(ui, 32.0, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+        layout::row(ui, 32.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, 6.0, |ui| {
                 let go = theme::small_button(ui, &tr.t("common-go-to"), Variant::Ghost);
                 keys::cap(&go, "J");
                 go_to_menu(ui, view, features, doc_id, &go, open_go_to, asks);
@@ -3063,7 +3040,7 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
     let Some(scan) = &view.scan else {
         details::section(ui, &mode_title(tr, view.mode), "");
-        theme::paragraph(ui, mode_help(tr, view.mode), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, mode_help(tr, view.mode));
         return;
     };
     if let Some(hit) = selected_scan_hit(scan) {
@@ -3156,25 +3133,21 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
     };
     details::section(ui, &tr.t("gui-search-recall-check"), &what);
     if recall.running {
-        theme::row(ui, 20.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::spinner(ui, 13.0);
-            let done = match recall.params.sample {
-                Some(n) => tr.t_args(
-                    "gui-search-targets-of",
-                    &[
-                        Arg::number("done", recall.checked),
-                        Arg::number("count", i64::from(n)),
-                    ],
-                ),
-                None => tr.t("common-search-checking"),
-            };
-            theme::role(ui, Role::Secondary, done);
-        });
+        let done = match recall.params.sample {
+            Some(n) => tr.t_args(
+                "gui-search-targets-of",
+                &[
+                    Arg::number("done", recall.checked),
+                    Arg::number("count", i64::from(n)),
+                ],
+            ),
+            None => tr.t("common-search-checking"),
+        };
+        status::busy_hint(ui, &done);
         return;
     }
     let Some(result) = &recall.result else {
-        theme::paragraph(ui, tr.t("gui-search-recall-stopped"), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-search-recall-stopped"));
         return;
     };
     let mean = float(&result.mean_recall);
@@ -3223,7 +3196,7 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
             ),
         );
     }
-    theme::paragraph(ui, tr.t("gui-search-recall-note"), 12.0, c().muted_fg);
+    theme::role_wrap(ui, Role::Secondary, tr.t("gui-search-recall-note"));
 }
 
 #[cfg(test)]

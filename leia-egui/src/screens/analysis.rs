@@ -38,7 +38,7 @@ use crate::{
 };
 use leia_widgets::details::Props;
 use leia_widgets::{
-    alert::{Kind, alert},
+    alert::{self, Kind, alert},
     icons, keys, split, states,
     table::{Column, Height, RowState, Table, TableResponse, Width, Windowed},
     theme::{self, Tone, Variant, c},
@@ -265,17 +265,7 @@ impl AnalysisScreen {
                 &Nav::Analysis.title(tr),
                 &tr.t("gui-analysis-description"),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-analysis-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-analysis-not-started");
             return None;
         };
         self.follow(&view);
@@ -392,45 +382,31 @@ impl AnalysisScreen {
     /// analyzer's dialog and the stop words'.
     fn analyzer_bar(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
         let compact = theme::compact(ui);
-        Frame::new()
-            .fill(c().muted)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin {
-                left: 12,
-                right: 8,
-                top: 8,
-                bottom: 8,
-            })
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                theme::row(ui, 34.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    theme::role(
-                        ui,
-                        Role::Secondary,
-                        crate::words::tr(ui.ctx()).t("gui-analysis-for"),
-                    );
-                    self.field_select(ui, view, asks);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        self.bar_buttons(ui, view, asks);
-                        if !compact {
-                            badges(ui, view);
-                            analyzer_words(ui, view);
-                        }
+        alert::panel(ui, |ui| {
+            layout::row(ui, 34.0, 10.0, |ui| {
+                theme::role(
+                    ui,
+                    Role::Secondary,
+                    crate::words::tr(ui.ctx()).t("gui-analysis-for"),
+                );
+                self.field_select(ui, view, asks);
+                layout::at_right(ui, layout::GAP_S, |ui| {
+                    self.bar_buttons(ui, view, asks);
+                    if !compact {
+                        badges(ui, view);
+                        analyzer_words(ui, view);
+                    }
+                });
+            });
+            if compact {
+                layout::row(ui, 24.0, layout::GAP_S, |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
+                        badges(ui, view);
+                        analyzer_words(ui, view);
                     });
                 });
-                if compact {
-                    theme::row(ui, 24.0, |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            badges(ui, view);
-                            analyzer_words(ui, view);
-                        });
-                    });
-                }
-            });
+            }
+        });
     }
 
     fn field_select(&self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
@@ -539,8 +515,7 @@ impl AnalysisScreen {
         let text = shown.inner;
         theme::focus_ring_at(ui, &text, shown.response.rect, theme::RADIUS);
         keys::cap(&text, "/");
-        theme::row(ui, 32.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+        layout::row(ui, 32.0, 10.0, |ui| {
             if let Some(origin) = &view.origin {
                 theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
                 theme::role_cut(ui, Role::Secondary, words::text(tr, origin));
@@ -548,8 +523,7 @@ impl AnalysisScreen {
             if stale(view, &self.text) {
                 theme::label(ui, tr.t("gui-analysis-stale"), 12.0, c().amber, false);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let analyze =
                     theme::small_button(ui, &tr.t("gui-analysis-analyze"), Variant::Primary)
                         .on_hover_text(
@@ -738,8 +712,7 @@ fn panes(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
 fn steps_bar(ui: &mut Ui, view: &AnalysisView) -> Vec<Ask> {
     let selected = view.step.and_then(|s| usize::try_from(s).ok());
     let mut asks = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 8.0);
+    layout::flow(ui, 6.0, 8.0, |ui| {
         for (i, step) in view.steps.iter().enumerate() {
             if i > 0 {
                 theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
@@ -788,8 +761,7 @@ fn heading(ui: &mut Ui, title: &str, detail: &str) {
 
 /// A [`heading`] with a `note` after its detail, in a colour of its own.
 fn heading_with(ui: &mut Ui, title: &str, detail: &str, note: Option<(String, egui::Color32)>) {
-    theme::row(ui, HEADING - 8.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, HEADING - 8.0, layout::GAP_S, |ui| {
         theme::role(ui, Role::Strong, title);
         match note {
             Some((note, colour)) => {
@@ -933,26 +905,19 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
             ),
             &tr.t("gui-analysis-text-after-detail"),
         );
-        Frame::new()
-            .fill(c().bg)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_height(height - HEADING - 24.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("analysis-char-text")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        theme::paragraph(
-                            ui,
-                            view.char_filter_text.clone().unwrap_or_default(),
-                            13.0,
-                            c().fg,
-                        );
-                    });
-            });
+        theme::inset(ui, |ui| {
+            ui.set_height(height - HEADING - 24.0);
+            egui::ScrollArea::vertical()
+                .id_salt("analysis-char-text")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    theme::role_wrap(
+                        ui,
+                        Role::Body,
+                        view.char_filter_text.clone().unwrap_or_default(),
+                    );
+                });
+        });
         return Vec::new();
     }
     let Some(tokens) = &view.tokens else {

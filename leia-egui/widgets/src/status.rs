@@ -5,8 +5,8 @@
 use egui::Ui;
 
 use crate::{
-    layout::{self, GAP_M},
-    theme::{self, Tone, c},
+    layout::{self, GAP_M, GAP_S},
+    theme::{self, Role, Tone, c},
 };
 
 /// The gap between a line's icon and its words.
@@ -25,9 +25,43 @@ pub fn outcome(ui: &mut Ui, glyph: &str, tone: Tone, line: &str) {
 pub fn note(ui: &mut Ui, glyph: &str, tone: Tone, line: &str) {
     layout::hbox_top(ui, GAP, |ui| {
         theme::icon(ui, glyph, 14.0, tone.color());
-        theme::paragraph(ui, line, 13.0, c().fg);
+        theme::role_wrap(ui, Role::Body, line);
     });
 }
+
+/// A small line to know, such as a finding or a hint: `glyph` in `tone`'s colour, 13 points, and
+/// `line`, 12 points, muted where the tone is neutral.
+pub fn hint(ui: &mut Ui, glyph: &str, tone: Tone, line: &str) {
+    layout::hbox_top(ui, GAP_S, |ui| {
+        theme::icon(ui, glyph, 13.0, tone.color());
+        let colour = if tone == Tone::Neutral {
+            c().muted_fg
+        } else {
+            c().fg
+        };
+        theme::paragraph(ui, line, 12.0, colour);
+    });
+}
+
+/// A line of what is being done, such as a listing read: a spinner, 14 points, and `line`, 13
+/// points, muted, on a row 20 high.
+pub fn busy(ui: &mut Ui, line: &str) {
+    layout::row(ui, BUSY, GAP_S, |ui| {
+        theme::spinner(ui, 14.0);
+        theme::role(ui, Role::Label, line);
+    });
+}
+
+/// A smaller [`busy`], beside a hint or under a table: the spinner 13 points, `line` 12.
+pub fn busy_hint(ui: &mut Ui, line: &str) {
+    layout::row(ui, BUSY, GAP_S, |ui| {
+        theme::spinner(ui, 13.0);
+        theme::role(ui, Role::Secondary, line);
+    });
+}
+
+/// A [`busy`] line's height.
+pub const BUSY: f32 = 20.0;
 
 #[cfg(test)]
 mod tests {
@@ -54,6 +88,37 @@ mod tests {
                 .inner;
             assert!(long.height() > short.height());
             assert!(long.width() <= 200.0 + 0.5);
+        });
+    }
+
+    #[test]
+    fn a_busy_line_is_a_row_of_its_height() {
+        frame(|ui| {
+            let top = ui.min_rect().bottom();
+            busy(ui, "Reading the commits");
+            assert_eq!(ui.min_rect().bottom() - top, BUSY);
+            let top = ui.min_rect().bottom() + ui.spacing().item_spacing.y;
+            busy_hint(ui, "Explaining");
+            assert_eq!(ui.min_rect().bottom() - top, BUSY);
+        });
+    }
+
+    #[test]
+    fn a_hint_wraps_beside_its_smaller_icon() {
+        frame(|ui| {
+            let rect = ui
+                .allocate_ui(egui::vec2(160.0, 400.0), |ui| {
+                    hint(
+                        ui,
+                        icons::INFO,
+                        Tone::Neutral,
+                        "A hint long enough to wrap below its line",
+                    );
+                    ui.min_rect()
+                })
+                .inner;
+            assert!(rect.height() > 20.0);
+            assert!(rect.width() <= 160.0 + 0.5);
         });
     }
 }

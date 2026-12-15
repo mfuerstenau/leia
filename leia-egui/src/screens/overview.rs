@@ -7,7 +7,7 @@
 //! term, its postings; Search on a top term; the documents that store a field; and a field on the
 //! analysis.
 
-use egui::{Align, FontId, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+use egui::{Align, FontId, Id, Key, Layout, Modifiers, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
@@ -37,10 +37,12 @@ use leia_widgets::{
     button::{self, Button, Size},
     icons, keys, split,
     states::{self, Action},
+    status,
     table::{
-        Column, HEADER, Height, ROW, Sort, SortKey, Table, TableResponse, WholeRows, Width,
+        self, Column, HEADER, Height, ROW, Sort, SortKey, Table, TableResponse, WholeRows, Width,
         Windowed,
     },
+    theme::Tone,
     theme::{self, Variant, c},
 };
 use leia_widgets::{details::Props, layout, theme::Role};
@@ -263,17 +265,7 @@ impl OverviewScreen {
                 &Nav::Overview.title(tr),
                 &crate::format::tilde(&opened.path),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-overview-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-overview-not-started");
             return None;
         };
         header(ui, &view, opened);
@@ -411,29 +403,23 @@ impl OverviewScreen {
             return;
         }
         let mut cancel = false;
-        Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(24, 14))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 14.0;
-                for (i, (job, cancels)) in rows.iter().enumerate() {
-                    if i > 0 {
-                        theme::rule(ui);
-                    }
-                    let cancel_label = tr.t("gui-action-cancel");
-                    let buttons: &[Action<'_>] = if *cancels {
-                        &[(&cancel_label, Variant::Ghost)]
-                    } else {
-                        &[]
-                    };
-                    if jobs::job_row(ui, job, buttons).is_some() {
-                        cancel = true;
-                    }
+        theme::card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for (i, (job, cancels)) in rows.iter().enumerate() {
+                if i > 0 {
+                    theme::rule(ui);
                 }
-            });
+                let cancel_label = tr.t("gui-action-cancel");
+                let buttons: &[Action<'_>] = if *cancels {
+                    &[(&cancel_label, Variant::Ghost)]
+                } else {
+                    &[]
+                };
+                if jobs::job_row(ui, job, buttons).is_some() {
+                    cancel = true;
+                }
+            }
+        });
         if cancel {
             self.cancel(client);
         }
@@ -793,7 +779,7 @@ fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
             .collect::<Vec<_>>()
             .join(" · ");
         ui.add_space(-16.0);
-        theme::role_cut(ui, Role::Faint, line);
+        table::caption(ui, line);
     }
 }
 
@@ -899,11 +885,9 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
     let per_row = if ui.available_width() < STACKED { 2 } else { 4 };
     let gap = 12.0;
     let width = (ui.available_width() - gap * (per_row as f32 - 1.0)) / per_row as f32;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = gap;
+    layout::vbox(ui, gap, |ui| {
         for chunk in cards.chunks(per_row) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
+            layout::hbox(ui, gap, |ui| {
                 for ((label, value, sub), warn) in chunk {
                     stat(ui, width, label, value, sub, *warn);
                 }
@@ -913,13 +897,9 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
 }
 
 fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str, warn: bool) {
-    Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(width - 28.0);
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        theme::tile(ui, c().border, |ui| {
             layout::vbox(ui, layout::GAP_XS, |ui| {
                 theme::label(ui, label, 12.0, c().muted_fg, true);
                 theme::label(ui, value, 20.0, c().fg, true);
@@ -927,6 +907,7 @@ fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str, warn: bool
                 theme::truncated(ui, sub, 12.0, color, false);
             });
         });
+    });
 }
 
 /// How many fields differ across the segments (OV-5), once the check found some.
@@ -956,27 +937,23 @@ fn schema_callout(ui: &mut Ui, tr: &Tr, view: &OverviewView) {
     if schema.index.is_empty() {
         return;
     }
-    Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().amber))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::role(ui, Role::Strong, tr.t("gui-overview-schema-index"));
-            findings(ui, tr, &schema.index);
-        });
+    theme::tile(ui, c().amber, |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        theme::role(ui, Role::Strong, tr.t("gui-overview-schema-index"));
+        findings(ui, tr, &schema.index);
+    });
 }
 
 /// Findings of the schema across segments, each with a warning icon and wrapped beside it.
 fn findings(ui: &mut Ui, tr: &Tr, findings: &[Message]) {
     layout::vbox(ui, 6.0, |ui| {
         for finding in findings {
-            layout::hbox_top(ui, layout::GAP_S, |ui| {
-                theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
-                theme::paragraph(ui, words::text(tr, finding), 12.0, c().fg);
-            });
+            status::hint(
+                ui,
+                icons::ALERT_TRIANGLE,
+                Tone::Warning,
+                &words::text(tr, finding),
+            );
         }
     });
 }
@@ -999,48 +976,41 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
     let tr = &crate::words::tr(ui.ctx());
     let root = view.stats.path.trim_end_matches('/');
     if view.stats.indexes.len() > 1 {
-        Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 10.0;
-                for index in &view.stats.indexes {
-                    let path = index
-                        .path
-                        .strip_prefix(root)
-                        .map(|p| p.trim_start_matches('/'))
-                        .filter(|p| !p.is_empty())
-                        .unwrap_or(&index.path);
-                    theme::row(ui, 18.0, |ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        theme::icon(ui, icons::DATABASE, 13.0, c().muted_fg);
-                        cell(ui, 220.0, path, Role::Body);
-                        cell(
-                            ui,
-                            140.0,
-                            &format::counted(tr, "gui-count-documents", index.num_docs),
-                            Role::Secondary,
-                        );
-                        cell(
-                            ui,
-                            100.0,
-                            &format::counted(tr, "common-count-segments", index.segment_count),
-                            Role::Secondary,
-                        );
-                        theme::role(
-                            ui,
-                            Role::Secondary,
-                            tr.t_args(
-                                "gui-lucene",
-                                &[Arg::text("version", &index.commit_lucene_version)],
-                            ),
-                        );
-                    });
-                }
-            });
+        theme::tile(ui, c().border, |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            for index in &view.stats.indexes {
+                let path = index
+                    .path
+                    .strip_prefix(root)
+                    .map(|p| p.trim_start_matches('/'))
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or(&index.path);
+                layout::row(ui, 18.0, 10.0, |ui| {
+                    theme::icon(ui, icons::DATABASE, 13.0, c().muted_fg);
+                    cell(ui, 220.0, path, Role::Body);
+                    cell(
+                        ui,
+                        140.0,
+                        &format::counted(tr, "gui-count-documents", index.num_docs),
+                        Role::Secondary,
+                    );
+                    cell(
+                        ui,
+                        100.0,
+                        &format::counted(tr, "common-count-segments", index.segment_count),
+                        Role::Secondary,
+                    );
+                    theme::role(
+                        ui,
+                        Role::Secondary,
+                        tr.t_args(
+                            "gui-lucene",
+                            &[Arg::text("version", &index.commit_lucene_version)],
+                        ),
+                    );
+                });
+            }
+        });
     }
     for skipped in &view.skipped {
         let path = skipped
@@ -1181,7 +1151,7 @@ fn fields_table(
             );
         answer
     };
-    let label = |ui: &mut Ui| theme::role(ui, Role::Faint, &caption);
+    let label = |ui: &mut Ui| table::caption(ui, &caption);
     // Beside the details, the table and its caption fit the page: the caption below the table as
     // high as it was last; the table takes the rest, or its rows alone where they are fewer.
     let foot = Id::unique("overview-fields-foot");
@@ -1422,8 +1392,7 @@ fn field_actions(
             })
             .inner;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = gap;
+    layout::vbox(ui, gap, |ui| {
         let max = ui.available_width();
         let fit = |ui: &Ui, label: &dyn Fn(&str) -> String| {
             button::fitted(ui, Size::Small, max, &field.name, label)
@@ -1435,7 +1404,6 @@ fn field_actions(
             analyze_button(ui, field, &analyze),
         )
     })
-    .inner
 }
 
 /// Whether a field's terms can be exported: it has terms, and the runtime exports them.
@@ -1538,8 +1506,8 @@ fn field_head(
     layout::vbox(ui, layout::GAP_XS, |ui| {
         let kind = terms::kind_of(field, features);
         // Right to left: the button keeps its room, and the name takes what is left.
-        let clicked = theme::row(ui, 28.0, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let clicked = layout::row(ui, 28.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let clicked = kind.filter(|kind| {
                     let title = terms::kind_title(tr, *kind);
                     theme::small_button(ui, &title, Variant::Outline)
@@ -1556,9 +1524,8 @@ fn field_head(
                 });
                 (clicked, export)
             })
-            .inner
         });
-        theme::paragraph(ui, format::kinds(tr, field), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, format::kinds(tr, field));
         ui.add_space(6.0);
         let max_doc = i64::from(view.stats.max_doc);
         if let Some(terms) = &field.terms {
@@ -1618,53 +1585,46 @@ fn top_terms_list(
     let selected = usize::try_from(top.selected)
         .ok()
         .and_then(|i| top.terms.get(i));
-    theme::row(ui, 28.0, |ui| {
-        theme::role(
-            ui,
-            Role::Strong,
-            tr.t_args(
-                "gui-overview-top-of",
-                &[
-                    Arg::number("shown", top.terms.len() as i64),
-                    Arg::number("count", top.unique_terms),
-                ],
-            ),
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if more
-                && theme::small_button(
-                    ui,
-                    &tr.t_args(
-                        "gui-overview-count-top",
-                        &[Arg::number("n", i64::from(view.top_n))],
-                    ),
-                    Variant::Outline,
-                )
-                .clicked()
-            {
-                out = Details::Count(field.name.clone());
+    let title = tr.t_args(
+        "gui-overview-top-of",
+        &[
+            Arg::number("shown", top.terms.len() as i64),
+            Arg::number("count", top.unique_terms),
+        ],
+    );
+    leia_widgets::details::section_with(ui, &title, "", |ui| {
+        if more
+            && theme::small_button(
+                ui,
+                &tr.t_args(
+                    "gui-overview-count-top",
+                    &[Arg::number("n", i64::from(view.top_n))],
+                ),
+                Variant::Outline,
+            )
+            .clicked()
+        {
+            out = Details::Count(field.name.clone());
+        }
+        if to_search && let Some(term) = selected {
+            let search = theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
+                .on_hover_text(tr.t_args(
+                    "gui-overview-search-tip",
+                    &[
+                        Arg::text("term", &term.term),
+                        Arg::text("field", &field.name),
+                    ],
+                ));
+            if search.clicked() {
+                out = Details::Search(search::Show::Term {
+                    field: field.name.clone(),
+                    term: BytesValue {
+                        value: term.term.clone(),
+                        binary: term.binary,
+                    },
+                });
             }
-            if to_search && let Some(term) = selected {
-                let search = theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
-                    .on_hover_text(tr.t_args(
-                        "gui-overview-search-tip",
-                        &[
-                            Arg::text("term", &term.term),
-                            Arg::text("field", &field.name),
-                        ],
-                    ));
-                if search.clicked() {
-                    out = Details::Search(search::Show::Term {
-                        field: field.name.clone(),
-                        term: BytesValue {
-                            value: term.term.clone(),
-                            binary: term.binary,
-                        },
-                    });
-                }
-            }
-        });
+        }
     });
     if top.terms.is_empty() {
         states::empty_state(
@@ -1721,10 +1681,10 @@ fn top_terms_list(
                     theme::truncated(ui, &term.term, 13.0, color, false);
                 }
                 2 => {
-                    theme::label(ui, num(tr, term.doc_freq), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, term.doc_freq));
                 }
                 _ => {
-                    theme::label(ui, num(tr, term.total_term_freq), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, term.total_term_freq));
                 }
             },
             |(rank, term): &(usize, &TopTerm)| {

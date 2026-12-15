@@ -8,8 +8,8 @@ use std::sync::{
 };
 
 use egui::{
-    Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout,
-    Margin, Rect, Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Rect,
+    Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
 };
 
 /// The colours of a theme. The names are shadcn/ui's tokens.
@@ -746,6 +746,34 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// The margins of an [`inset`] and a [`tile`]: 14 at the sides, 12 above and below.
+pub const BOX_MARGIN: Margin = Margin::symmetric(14, 12);
+
+/// An inset: the page's background, bordered, the width whole, for what is read in it, such as
+/// a value, a plan or a report.
+pub fn inset<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    boxed(ui, c().bg, c().border, add)
+}
+
+/// A tile: a small card, bordered in `stroke`, the width whole, such as a figure among others
+/// or a callout; [`card`] is the larger one.
+pub fn tile<R>(ui: &mut Ui, stroke: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    boxed(ui, c().card, stroke, add)
+}
+
+fn boxed<R>(ui: &mut Ui, fill: Color32, stroke: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(BOX_MARGIN)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
 /// A horizontal hairline across the available width.
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
@@ -805,16 +833,6 @@ pub fn page_header(ui: &mut Ui, title: &str, description: &str) {
         label(ui, title, 20.0, c().fg, true);
         paragraph(ui, description, 13.0, c().muted_fg);
     });
-}
-
-/// A row of the given height whose children are centred vertically, filling the width.
-pub fn row<R>(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), height),
-        Layout::left_to_right(Align::Center),
-        add,
-    )
-    .inner
 }
 
 /// Lays `add` out left to right at the right edge of the row, pushed there by its width in the
@@ -880,6 +898,8 @@ pub enum Role {
     Body,
     /// Body text that stands out: 13 points, semibold.
     Strong,
+    /// A label beside a control or in a form: 13 points, muted.
+    Label,
     /// A small text in the text's colour: 12 points.
     Small,
     /// What stands beside the text, a detail or a label: 12 points, muted.
@@ -898,6 +918,7 @@ impl Role {
         match self {
             Role::Body => (13.0, c().fg, false),
             Role::Strong => (13.0, c().fg, true),
+            Role::Label => (13.0, c().muted_fg, false),
             Role::Small => (12.0, c().fg, false),
             Role::Secondary => (12.0, c().muted_fg, false),
             Role::Faint => (12.0, c().faint_fg, false),
@@ -917,6 +938,14 @@ pub fn role(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
 pub fn role_cut(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
     let (size, color, strong) = role.style();
     truncated(ui, s, size, color, strong)
+}
+
+/// `s` as `role` reads, wrapped where it doesn't fit, with its copy menu.
+pub fn role_wrap(ui: &mut Ui, role: Role, s: impl Into<String>) {
+    let (size, color, strong) = role.style();
+    let s = s.into();
+    let response = ui.add(egui::Label::new(text(s.clone(), size, color, strong)).wrap());
+    copy_menu(ui, &response, s);
 }
 
 /// A wrapped value in monospace, 12 points, with its copy menu.
@@ -1004,5 +1033,36 @@ mod tests {
             assert!(IN_SIDE.load(Ordering::Relaxed));
         });
         assert!(!IN_SIDE.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn an_inset_and_a_tile_take_the_width_within_their_margins_and_border() {
+        crate::layout::tests::frame(|ui| {
+            let width = ui.available_width();
+            let inner = inset(ui, |ui| ui.available_width());
+            assert_eq!(inner, width - 30.0);
+            let inner = crate::layout::cell(ui, 200.0, 0.0, egui::Align::Min, |ui| {
+                tile(ui, c().amber, |ui| ui.min_rect().width())
+            });
+            assert_eq!(inner, 200.0 - 30.0);
+        });
+    }
+
+    #[test]
+    fn a_wrapped_role_grows_below_its_first_line() {
+        crate::layout::tests::frame(|ui| {
+            let one = ui
+                .scope(|ui| role_wrap(ui, Role::Secondary, "x"))
+                .response
+                .rect; // not words
+            let many = ui
+                .allocate_ui(egui::vec2(80.0, 400.0), |ui| {
+                    role_wrap(ui, Role::Secondary, "a text that wraps in eighty points"); // not words
+                    ui.min_rect()
+                })
+                .inner;
+            assert!(many.height() > one.height());
+            assert_eq!(Role::Label.style(), (13.0, c().muted_fg, false));
+        });
     }
 }

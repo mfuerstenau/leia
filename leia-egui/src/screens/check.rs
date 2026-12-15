@@ -30,13 +30,14 @@ use crate::{
     widgets::jobs::{Job, job_row},
     words,
 };
-use leia_widgets::theme::Role;
+use leia_widgets::layout;
+use leia_widgets::status;
 use leia_widgets::{
     alert::{Kind, alert},
     icons, keys,
     output::{self, Lines, Output},
     table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
-    theme::{self, Variant, c},
+    theme::{self, Role, Variant, c},
 };
 use leia_widgets::{button::Size, field::Select};
 
@@ -172,17 +173,7 @@ impl CheckScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Check.title(tr), &tr.t("gui-check-description"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-check-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-check-not-started");
             return;
         };
         let mut asks = Vec::new();
@@ -207,13 +198,9 @@ impl CheckScreen {
 
         match view.listing {
             CheckListing::NotLoaded | CheckListing::Loading => {
-                theme::row(ui, 20.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::spinner(ui, 14.0);
-                    let text = words::opt(tr, &view.listing_text)
-                        .unwrap_or_else(|| tr.t("common-check-listing"));
-                    theme::label(ui, text, 13.0, c().muted_fg, false);
-                });
+                let text = words::opt(tr, &view.listing_text)
+                    .unwrap_or_else(|| tr.t("common-check-listing"));
+                status::busy(ui, &text);
             }
             CheckListing::Failed => {
                 let text = words::opt(tr, &view.listing_text).unwrap_or_default();
@@ -345,8 +332,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
     let running = view.check == CheckState::Running;
     let compact = theme::compact(ui);
-    theme::row(ui, 34.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 34.0, layout::GAP_S, |ui| {
         let levels: Vec<String> = view
             .levels
             .iter()
@@ -425,7 +411,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         {
             asks.push(Ask::ToggleAll);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             let label = tr.t(if view.marked {
                 "gui-check-marked"
             } else {
@@ -519,8 +505,7 @@ fn status_line(ui: &mut Ui, text: &str, tone: CheckTone) {
         CheckTone::Bad => (icons::CIRCLE_X, c().red, c().red),
         CheckTone::Plain => (icons::INFO, c().muted_fg, c().fg),
     };
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 20.0, layout::GAP_S, |ui| {
         theme::icon(ui, glyph, 15.0, color);
         theme::label(ui, text, 13.0, fg, true);
     });

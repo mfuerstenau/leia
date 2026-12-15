@@ -19,8 +19,8 @@ use crate::{
     shell, window,
 };
 use leia_widgets::{
-    theme,
-    theme::{Tone, Variant},
+    layout,
+    theme::{self, Role, Tone, Variant},
 };
 
 /// What went wrong.
@@ -133,10 +133,9 @@ pub fn ui(
             }
             ui.horizontal_centered(|ui| {
                 ui.add_space(16.0);
-                theme::label(ui, "leia", 13.0, theme::c().fg, true); // not words: the product's name
+                theme::role(ui, Role::Strong, "leia"); // not words: the product's name
                 if frameless {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
+                    layout::at_right(ui, 0.0, |ui| {
                         // Right to left here: close is the one that matters.
                         if shell::icon_button(ui, leia_widgets::icons::X).clicked() {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -168,7 +167,7 @@ fn failed(ui: &mut Ui, tr: &Tr, failure: &Failure, remote: &mut Remote, recents:
     let (title, intro) = failure.header(tr);
     theme::page_header(ui, &title, &intro);
     theme::card(ui, |ui| {
-        ui.horizontal(|ui| {
+        layout::hbox(ui, layout::GAP_S, |ui| {
             let (label, value) = match &failure.endpoint {
                 Endpoint::Local { script } => {
                     (tr.t("gui-failure-script"), script.display().to_string())
@@ -179,7 +178,7 @@ fn failed(ui: &mut Ui, tr: &Tr, failure: &Failure, remote: &mut Remote, recents:
                 ),
             };
             theme::badge(ui, &label, Tone::Neutral);
-            ui.add(egui::Label::new(theme::text(value, 13.0, theme::c().fg, false)).truncate());
+            theme::role_cut(ui, Role::Body, value);
         });
         let status = match (&failure.endpoint, failure.status()) {
             (Endpoint::Remote(_), status) => remote_screen::ssh_status(tr, status),
@@ -189,16 +188,14 @@ fn failed(ui: &mut Ui, tr: &Tr, failure: &Failure, remote: &mut Remote, recents:
             (Endpoint::Local { .. }, None) => None,
         };
         remote_screen::lines_box(ui, &failure.lines, status);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            theme::label(ui, tr.t("gui-failure-helps"), 13.0, theme::c().fg, true);
+        layout::vbox(ui, 6.0, |ui| {
+            theme::role(ui, Role::Strong, tr.t("gui-failure-helps"));
             for hint in failure.hints(tr) {
-                theme::paragraph(ui, format!("· {hint}"), 13.0, theme::c().muted_fg);
+                theme::role_wrap(ui, Role::Label, format!("· {hint}"));
             }
         });
         let connecting = remote.connector.connecting().is_some();
-        theme::row(ui, 36.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 36.0, layout::GAP_S, |ui| {
             match failure.remote() {
                 Some(_) => {
                     ui.add_enabled_ui(!connecting, |ui| {
@@ -217,8 +214,7 @@ fn failed(ui: &mut Ui, tr: &Tr, failure: &Failure, remote: &mut Remote, recents:
                     }
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let quit_variant = if failure.remote().is_some() {
                     Variant::Ghost
                 } else {
@@ -267,15 +263,14 @@ fn connect_first(ui: &mut Ui, tr: &Tr, remote: &mut Remote, recents: &[RecentRem
     theme::card(ui, |ui| {
         remote_screen::form(ui, remote, recents, false);
     });
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 36.0, layout::GAP_S, |ui| {
         let connecting = remote.connector.connecting().is_some();
         ui.add_enabled_ui(!connecting, |ui| {
             if theme::button(ui, &tr.t("gui-failure-use-local"), Variant::Outline).clicked() {
                 remote.ask(Ask::Leave);
             }
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             if theme::button(ui, &tr.t("gui-failure-quit"), Variant::Ghost).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }

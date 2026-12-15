@@ -2,7 +2,8 @@
 //! the language (SH-9), the file dialog (leia's ADR 0168) and the renderer, which applies from the
 //! next start. Ctrl+T cycles the themes, and Ctrl +/−/0 zoom (eframe's), without it.
 
-use egui::{Frame, Margin, PopupCloseBehavior, RectAlign, Sense, Stroke, Ui};
+use egui::{Frame, Margin, PopupCloseBehavior, RectAlign, Sense, Ui};
+use leia_widgets::popover;
 
 use crate::{
     i18n::Lang,
@@ -12,9 +13,10 @@ use crate::{
     shell,
     widgets::picker::{self, FileDialog},
 };
+use leia_widgets::layout;
 use leia_widgets::{
     icons, keys,
-    theme::{self, Theme, Variant},
+    theme::{self, Role, Theme, Variant},
 };
 
 /// What the popup changed.
@@ -39,17 +41,11 @@ pub fn button(
     keys::cap(&response, "T");
     let mut changed = false;
     let mut chosen = None;
-    let frame = Frame::new()
-        .fill(theme::c().card)
-        .stroke(Stroke::new(1.0, theme::c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::same(12))
-        .shadow(ui.visuals().popup_shadow);
     egui::Popup::from_toggle_button_response(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
-        .frame(frame)
+        .frame(popover::frame(ui.ctx(), 12))
         .width(240.0)
         .show(|ui| {
             // Below the button, within the window: the rest scrolls.
@@ -71,19 +67,13 @@ pub fn button(
                     ui.add_space(8.0);
                     theme::rule(ui);
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
+                    layout::hbox(ui, 10.0, |ui| {
                         let reduced = reduced_by_flag || settings.reduced();
                         let switch = ui
                             .add_enabled_ui(!reduced_by_flag, |ui| theme::switch(ui, reduced))
                             .inner;
-                        let caption = theme::label(
-                            ui,
-                            tr.t("gui-appearance-reduce-motion"),
-                            13.0,
-                            theme::c().fg,
-                            false,
-                        );
+                        let caption =
+                            theme::role(ui, Role::Body, tr.t("gui-appearance-reduce-motion"));
                         let caption = caption.interact(Sense::CLICK);
                         if !reduced_by_flag && (switch.clicked() || caption.clicked()) {
                             settings.reduced_motion = Some(!reduced);
@@ -97,8 +87,7 @@ pub fn button(
                     theme::rule(ui);
                     ui.add_space(8.0);
                     heading(ui, &tr.t("gui-appearance-zoom"));
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
+                    layout::hbox(ui, 6.0, |ui| {
                         let zoom = settings.zoom;
                         let step = |z: f32| settings::clamp_zoom((z * 10.0).round() / 10.0);
                         if theme::small_button(ui, "−", Variant::Outline)
@@ -247,13 +236,11 @@ fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
         .inner_margin(Margin::symmetric(6, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+            layout::hbox(ui, 10.0, |ui| {
                 let radio = theme::radio(ui, on);
                 theme::label(ui, label, 13.0, theme::c().fg, on);
                 radio.clicked()
             })
-            .inner
         });
     row.inner || row.response.interact(Sense::CLICK).clicked()
 }

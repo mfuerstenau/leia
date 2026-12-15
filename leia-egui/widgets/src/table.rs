@@ -29,7 +29,7 @@ pub use sort::{Sort, SortKey};
 pub use source::{Sorting, TableEvents, TableResponse, TableSource, WholeRows, Windowed, by_text};
 
 use crate::icons;
-use crate::theme::{self, c};
+use crate::theme::{self, Role, c};
 use crate::words::{self, Text};
 
 /// The header's height, as the frames have it (12 px text, 10 px of padding).
@@ -715,13 +715,13 @@ fn sorting_row(ui: &mut Ui, row: Rect, sorting: &OwnedSorting) -> bool {
                     total: *total,
                 },
             );
-            theme::label(&mut ui, text, 12.0, c().muted_fg, false);
+            theme::role(&mut ui, Role::Secondary, text);
             let stop = words::text(ui.ctx(), Text::StopSorting);
             theme::small_button(&mut ui, &stop, theme::Variant::Ghost).clicked()
         }
         OwnedSorting::Refused(why) => {
             theme::icon(&mut ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
-            theme::truncated(&mut ui, why, 12.0, c().muted_fg, false);
+            theme::role_cut(&mut ui, Role::Secondary, why);
             false
         }
     }
@@ -772,10 +772,8 @@ fn loading_row(ui: &mut Ui, row: Rect) {
             .max_rect(at)
             .layout(Layout::left_to_right(Align::Center)),
     );
-    ui.spacing_mut().item_spacing.x = 8.0;
-    theme::spinner(&mut ui, 13.0);
     let loading = crate::words::text(ui.ctx(), crate::words::Text::LoadingMore);
-    theme::label(&mut ui, loading, 12.0, c().muted_fg, false);
+    crate::status::busy_hint(&mut ui, &loading);
 }
 
 /// A list that scrolls keeps the wheel over it, also at its ends: egui would hand what it can't
@@ -1075,15 +1073,15 @@ pub fn skeleton_width(index: usize, column: usize, room: f32, side: Side) -> f32
 
 /// The line under a table, such as how many rows it has: faint, cut short where it doesn't fit.
 pub fn caption(ui: &mut Ui, text: impl Into<String>) {
-    theme::truncated(ui, text, 12.0, c().faint_fg, false);
+    theme::role_cut(ui, Role::Faint, text);
 }
 
 /// The line under a table with a second text at its right edge, such as what is fetched.
 pub fn caption_pair(ui: &mut Ui, left: &str, right: &str) {
-    theme::row(ui, 18.0, |ui| {
-        theme::truncated(ui, left, 12.0, c().faint_fg, false);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::truncated(ui, right, 12.0, c().faint_fg, false);
+    crate::layout::row(ui, 18.0, crate::layout::GAP_S, |ui| {
+        theme::role_cut(ui, Role::Faint, left);
+        crate::layout::at_right(ui, crate::layout::GAP_S, |ui| {
+            theme::role_cut(ui, Role::Faint, right);
         });
     });
 }

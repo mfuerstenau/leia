@@ -5,16 +5,34 @@ use egui::{Align, Response, RichText, Ui};
 
 use crate::{
     layout::{self, GAP_M, GAP_S},
-    theme::{self, c},
+    theme::{self, Role, c},
 };
 
 /// A section's heading: its title, and a detail beside it, cut short where it doesn't fit.
 pub fn section(ui: &mut Ui, title: &str, detail: &str) {
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = GAP_S;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+    layout::row(ui, 20.0, GAP_S, |ui| {
+        theme::role(ui, Role::Strong, title);
+        theme::role_cut(ui, Role::Secondary, detail);
     });
+}
+
+/// A [`section_with`]'s height: a small button's and a switch's, with room.
+pub const SECTION_WITH: f32 = 28.0;
+
+/// A [`section`] with `action` at its right, such as a button or a switch; answers the action's.
+pub fn section_with<R>(
+    ui: &mut Ui,
+    title: &str,
+    detail: &str,
+    action: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    layout::row(ui, SECTION_WITH, GAP_S, |ui| {
+        theme::role(ui, Role::Strong, title);
+        if !detail.is_empty() {
+            theme::role_cut(ui, Role::Secondary, detail);
+        }
+        layout::at_right(ui, GAP_S, action)
+    })
 }
 
 /// How a property's value is drawn.
@@ -104,10 +122,7 @@ impl Props {
         };
         match self.value {
             Value::Wrap => layout::hbox_top(ui, self.gap, draw),
-            Value::Line | Value::Cut => theme::row(ui, self.height, |ui| {
-                ui.spacing_mut().item_spacing.x = self.gap;
-                draw(ui)
-            }),
+            Value::Line | Value::Cut => layout::row(ui, self.height, self.gap, draw),
         }
     }
 
@@ -180,6 +195,19 @@ mod tests {
                 wrapped.rect.height()
             );
             assert!(wrapped.rect.right() <= 160.0 + 0.5);
+        });
+    }
+
+    #[test]
+    fn a_section_with_an_action_has_it_at_its_right_in_a_row_of_its_height() {
+        frame(|ui| {
+            let right = ui.max_rect().right();
+            let top = ui.min_rect().bottom();
+            let action = section_with(ui, "Term vector", "3 terms", |ui| {
+                ui.add_sized(egui::vec2(60.0, 24.0), egui::Button::new("Load")) // not words
+            });
+            assert_eq!(action.rect.right(), right);
+            assert_eq!(ui.min_rect().bottom() - top, SECTION_WITH);
         });
     }
 }

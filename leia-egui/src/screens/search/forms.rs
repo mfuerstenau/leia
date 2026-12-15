@@ -13,11 +13,11 @@ use crate::{
         SearchView, SortMissing, SortSelector, SortType,
     },
 };
-use leia_widgets::theme::Role;
+use leia_widgets::layout;
 use leia_widgets::{
     field::{TextField, select},
     popover::form_row,
-    theme::{self, Variant, c},
+    theme::{self, Role, Variant, c},
 };
 
 use super::{Ask, Form};
@@ -149,7 +149,7 @@ fn switch(ui: &mut Ui, on: &mut bool) {
 }
 
 fn note(ui: &mut Ui, text: &str) {
-    theme::paragraph(ui, text, 12.0, c().faint_fg);
+    theme::role_wrap(ui, Role::Faint, text);
 }
 
 // --- The parser (SE-2) ------------------------------------------------------------------------------
@@ -333,13 +333,11 @@ fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: 
     ui.spacing_mut().item_spacing.y = 6.0;
     let tr = &crate::words::tr(ui.ctx());
     theme::role(ui, Role::Body, tr.t("common-search-like-fields"));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(12.0, 6.0);
+    layout::flow(ui, 12.0, 6.0, |ui| {
         for field in &view.settings.like_fields {
             let on = like.fields.contains(field);
             // At least one field stays.
-            let clicked = theme::row(ui, 20.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            let clicked = layout::row(ui, 20.0, 6.0, |ui| {
                 let clicked = theme::checkbox(ui, on).clicked();
                 theme::role(ui, Role::Small, field);
                 clicked
@@ -506,7 +504,7 @@ fn scoring_rows(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
-                theme::row(ui, 24.0, |ui| {
+                layout::row(ui, 24.0, layout::GAP_S, |ui| {
                     theme::label(
                         ui,
                         tr.t(if i == 0 {
@@ -518,7 +516,7 @@ fn scoring_rows(
                         c().muted_fg,
                         true,
                     );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
                         let remove_label = tr.t("gui-search-form-remove");
                         if theme::small_button(ui, &remove_label, Variant::Ghost).clicked() {
                             remove = Some(i);
@@ -553,8 +551,7 @@ fn scoring_rows(
 
 fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: usize) {
     let tr = &crate::words::tr(ui.ctx());
-    theme::row(ui, 34.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 34.0, layout::GAP_S, |ui| {
         let names: Vec<String> = TARGETS.iter().map(|t| target_title(tr, *t)).collect();
         let titles: Vec<&str> = names.iter().map(String::as_str).collect();
         let shown = target_title(tr, level.target);
@@ -600,8 +597,7 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
     else {
         return;
     };
-    theme::row(ui, 34.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, 34.0, 6.0, |ui| {
         theme::role(ui, Role::Secondary, tr.t("gui-search-form-read-as"));
         if numeric(sortable.doc_values) {
             let titles: Vec<&str> = NUMERIC_TYPES.iter().map(|t| type_title(*t)).collect();
@@ -641,15 +637,14 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
 
 fn fields_rows(ui: &mut Ui, all: &[String], shown: &mut Vec<String>) {
     let tr = &crate::words::tr(ui.ctx());
-    theme::row(ui, 28.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, 28.0, 6.0, |ui| {
         if theme::small_button(ui, &tr.t("gui-stop-words-all"), Variant::Ghost).clicked() {
             *shown = all.to_vec();
         }
         if theme::small_button(ui, &tr.t("gui-stop-words-none"), Variant::Ghost).clicked() {
             shown.clear();
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        layout::at_right(ui, 6.0, |ui| {
             theme::role(
                 ui,
                 Role::Faint,

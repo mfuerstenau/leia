@@ -9,8 +9,7 @@
 use std::ops::Range;
 
 use egui::{
-    Align, Color32, CursorIcon, Event, FontId, Frame, Key, Layout, Margin, Modifiers, Pos2, Rect,
-    ScrollArea, Sense, Stroke, Ui, Vec2,
+    Color32, CursorIcon, Event, FontId, Key, Modifiers, Pos2, Rect, ScrollArea, Sense, Ui, Vec2,
     containers::scroll_area::{DragScroll, ScrollSource},
     text::{CCursor, LayoutJob},
     vec2,
@@ -26,6 +25,7 @@ use crate::{
     rpc::{Call, Pending},
     shell,
 };
+use leia_widgets::dialog;
 use leia_widgets::{
     button::Size,
     field::TextField,
@@ -1474,14 +1474,8 @@ impl Viewer {
         let content = ctx.content_rect();
         let width = WIDTH.min(content.width() - 96.0);
         let height = HEIGHT.min(content.height() - 80.0);
-        let frame = Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(10)
-            .inner_margin(Margin::same(20))
-            .shadow(ctx.global_style().visuals.window_shadow);
         let modal = egui::Modal::new(egui::Id::unique("leia-documents-viewer"))
-            .frame(frame)
+            .frame(dialog::frame(ctx, 20))
             .backdrop_color(c().backdrop)
             .show(ctx, |ui| {
                 ui.set_width(width - 40.0);
@@ -1511,33 +1505,28 @@ impl Viewer {
     /// The document has nothing in the field: says so, and that the steps go on.
     fn nothing(&mut self, ui: &mut Ui, height: f32) {
         let tr = &crate::words::tr(ui.ctx());
-        Frame::new()
-            .fill(c().bg)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_height(height - 24.0);
-                ui.set_width(ui.available_width());
-                ui.add_space((height / 2.0 - 90.0).max(0.0));
-                states::empty_state(
-                    ui,
-                    icons::INBOX,
-                    &tr.t_args(
-                        "gui-viewer-nothing-title",
-                        &[Arg::text("field", &self.field)],
-                    ),
-                    &tr.t_args(
-                        "gui-viewer-nothing-body",
-                        &[
-                            Arg::text("doc", self.doc_id.to_string()),
-                            Arg::key("before", "←"),
-                            Arg::key("next", "→"),
-                        ],
-                    ),
-                    &[],
-                );
-            });
+        theme::inset(ui, |ui| {
+            ui.set_height(height - 24.0);
+            ui.set_width(ui.available_width());
+            ui.add_space((height / 2.0 - 90.0).max(0.0));
+            states::empty_state(
+                ui,
+                icons::INBOX,
+                &tr.t_args(
+                    "gui-viewer-nothing-title",
+                    &[Arg::text("field", &self.field)],
+                ),
+                &tr.t_args(
+                    "gui-viewer-nothing-body",
+                    &[
+                        Arg::text("doc", self.doc_id.to_string()),
+                        Arg::key("before", "←"),
+                        Arg::key("next", "→"),
+                    ],
+                ),
+                &[],
+            );
+        });
     }
 
     fn head(&mut self, ui: &mut Ui, answer: &mut Answer) {
@@ -1568,17 +1557,13 @@ impl Viewer {
             detail.push_str(&self.browse.place);
         }
         let any = !self.values.is_empty();
-        theme::row(ui, 40.0, |ui| {
+        layout::row(ui, 40.0, layout::GAP_S, |ui| {
             layout::vbox(ui, 2.0, |ui| {
                 theme::role_cut(ui, Role::PaneTitle, &self.field);
                 theme::role(ui, Role::Secondary, detail);
             });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                if shell::icon_button(ui, icons::X)
-                    .on_hover_text(tr.t_args("gui-dialog-close", &[Arg::key("key", "Esc")]))
-                    .clicked()
-                {
+            layout::at_right(ui, 10.0, |ui| {
+                if dialog::close_button(ui).clicked() {
                     answer.close = true;
                 }
                 if !any {
@@ -1649,113 +1634,108 @@ impl Viewer {
         let char_width = ui.fonts_mut(|f| f.glyph_width(&font, 'M')).max(1.0);
         let mut notice = None;
         let mut detail = None;
-        Frame::new()
-            .fill(c().bg)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_height(height - 24.0);
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let columns = ((ui.available_width() - 16.0) / char_width) as usize;
-                if columns != self.columns {
-                    // The rows wrap anew: what was selected is elsewhere.
-                    self.columns = columns;
-                    self.selection = None;
+        theme::inset(ui, |ui| {
+            ui.set_height(height - 24.0);
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let columns = ((ui.available_width() - 16.0) / char_width) as usize;
+            if columns != self.columns {
+                // The rows wrap anew: what was selected is elsewhere.
+                self.columns = columns;
+                self.selection = None;
+            }
+            let pane_rect =
+                Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height - 24.0));
+            self.pane = pane_rect;
+            self.row_height = row_height;
+            let pane = ui.interact(
+                pane_rect,
+                egui::Id::unique(("leia-viewer-text", self.current)),
+                Sense::click_and_drag(),
+            );
+            let text_rows;
+            let bytes;
+            let mut target = None;
+            let rows = if self.mode == Mode::Hex {
+                bytes = self.values[self.current].content.bytes.clone();
+                let per_row = if columns >= WIDE_HEX { 16 } else { 8 };
+                Rows::Hex {
+                    bytes: &bytes,
+                    per_row,
                 }
-                let pane_rect =
-                    Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height - 24.0));
-                self.pane = pane_rect;
-                self.row_height = row_height;
-                let pane = ui.interact(
-                    pane_rect,
-                    egui::Id::unique(("leia-viewer-text", self.current)),
-                    Sense::click_and_drag(),
-                );
-                let text_rows;
-                let bytes;
-                let mut target = None;
-                let rows = if self.mode == Mode::Hex {
-                    bytes = self.values[self.current].content.bytes.clone();
-                    let per_row = if columns >= WIDE_HEX { 16 } else { 8 };
-                    Rows::Hex {
-                        bytes: &bytes,
-                        per_row,
-                    }
-                } else {
-                    let match_index = self.match_index;
-                    let tr = &crate::words::tr(ui.ctx());
-                    let (wrapped, found, said) = self.wrapped(tr, columns);
-                    notice = said.map(str::to_owned);
-                    detail = found.map(str::to_owned);
-                    target = wrapped.match_rows.get(match_index).copied();
-                    text_rows = wrapped.rows.clone();
-                    Rows::Text(&text_rows)
-                };
-                let count = rows.count().max(1);
+            } else {
+                let match_index = self.match_index;
+                let tr = &crate::words::tr(ui.ctx());
+                let (wrapped, found, said) = self.wrapped(tr, columns);
+                notice = said.map(str::to_owned);
+                detail = found.map(str::to_owned);
+                target = wrapped.match_rows.get(match_index).copied();
+                text_rows = wrapped.rows.clone();
+                Rows::Text(&text_rows)
+            };
+            let count = rows.count().max(1);
 
-                // The selection, by the pointer, in characters of the rows as they are laid out.
-                if pane.hovered() || pane.dragged() {
-                    ui.ctx().set_cursor_icon(CursorIcon::Text);
+            // The selection, by the pointer, in characters of the rows as they are laid out.
+            if pane.hovered() || pane.dragged() {
+                ui.ctx().set_cursor_icon(CursorIcon::Text);
+            }
+            let ctx = ui.ctx().clone();
+            let offset = self.offset;
+            let to_spot = |p: Pos2| {
+                let y = p.y - pane_rect.top() + offset.y;
+                let line = ((y / row_height).floor().max(0.0) as usize).min(count - 1);
+                let galley = ctx.fonts_mut(|f| f.layout_job(rows.job(line, &font)));
+                let x = p.x - pane_rect.left() + offset.x;
+                let column = galley
+                    .cursor_from_pos(vec2(x, galley.size().y / 2.0))
+                    .index
+                    .0;
+                Spot { line, column }
+            };
+            let pointed = select_by_pointer(ui, &pane, &mut self.selection, to_spot);
+            if let Some(p) = pointed.dragged_to {
+                if p.y < pane_rect.top() {
+                    self.scroll_by = Some(-row_height);
+                } else if p.y > pane_rect.bottom() {
+                    self.scroll_by = Some(row_height);
                 }
-                let ctx = ui.ctx().clone();
-                let offset = self.offset;
-                let to_spot = |p: Pos2| {
-                    let y = p.y - pane_rect.top() + offset.y;
-                    let line = ((y / row_height).floor().max(0.0) as usize).min(count - 1);
-                    let galley = ctx.fonts_mut(|f| f.layout_job(rows.job(line, &font)));
-                    let x = p.x - pane_rect.left() + offset.x;
-                    let column = galley
-                        .cursor_from_pos(vec2(x, galley.size().y / 2.0))
-                        .index
-                        .0;
-                    Spot { line, column }
-                };
-                let pointed = select_by_pointer(ui, &pane, &mut self.selection, to_spot);
-                if let Some(p) = pointed.dragged_to {
-                    if p.y < pane_rect.top() {
-                        self.scroll_by = Some(-row_height);
-                    } else if p.y > pane_rect.bottom() {
-                        self.scroll_by = Some(row_height);
-                    }
-                    if self.scroll_by.is_some() {
-                        ui.ctx().request_repaint();
-                    }
+                if self.scroll_by.is_some() {
+                    ui.ctx().request_repaint();
                 }
+            }
 
-                let mut area = ScrollArea::both()
-                    .id_salt(("viewer", self.current))
-                    .auto_shrink([false, false])
-                    // A drag selects.
-                    .scroll_source(ScrollSource {
-                        drag: DragScroll::Never,
-                        ..ScrollSource::default()
-                    });
-                if let Some(row) = self.scroll_to.take() {
-                    area = area.vertical_scroll_offset(row as f32 * row_height);
-                } else if let Some(by) = self.scroll_by.take() {
-                    area = area.vertical_scroll_offset((self.offset.y + by).max(0.0));
-                }
-                if self.to_match
-                    && let Some(row) = target
-                {
-                    area = area.vertical_scroll_offset(row.saturating_sub(2) as f32 * row_height);
-                    self.to_match = false;
-                }
-                let selection = self
-                    .selection
-                    .filter(|s| !s.is_empty())
-                    .map(Selection::ordered);
-                let fill = ui.visuals().selection.bg_fill;
-                let output = area.show_rows(ui, row_height, rows.count(), |ui, range| {
-                    for row in range {
-                        let band = selection.map(|(from, to)| (row, from, to));
-                        paint_row(ui, rows.job(row, &font), row_height, band, fill, char_width);
-                    }
+            let mut area = ScrollArea::both()
+                .id_salt(("viewer", self.current))
+                .auto_shrink([false, false])
+                // A drag selects.
+                .scroll_source(ScrollSource {
+                    drag: DragScroll::Never,
+                    ..ScrollSource::default()
                 });
-                self.offset = output.state.clamped_offset();
+            if let Some(row) = self.scroll_to.take() {
+                area = area.vertical_scroll_offset(row as f32 * row_height);
+            } else if let Some(by) = self.scroll_by.take() {
+                area = area.vertical_scroll_offset((self.offset.y + by).max(0.0));
+            }
+            if self.to_match
+                && let Some(row) = target
+            {
+                area = area.vertical_scroll_offset(row.saturating_sub(2) as f32 * row_height);
+                self.to_match = false;
+            }
+            let selection = self
+                .selection
+                .filter(|s| !s.is_empty())
+                .map(Selection::ordered);
+            let fill = ui.visuals().selection.bg_fill;
+            let output = area.show_rows(ui, row_height, rows.count(), |ui, range| {
+                for row in range {
+                    let band = selection.map(|(from, to)| (row, from, to));
+                    paint_row(ui, rows.job(row, &font), row_height, band, fill, char_width);
+                }
             });
+            self.offset = output.state.clamped_offset();
+        });
         (notice, detail)
     }
 
@@ -1773,10 +1753,9 @@ impl Viewer {
         };
         let count = self.values.len();
         let browse = self.browse.clone();
-        theme::row(ui, 32.0, |ui| {
+        layout::row(ui, 32.0, layout::GAP_S, |ui| {
             theme::role_cut(ui, Role::Secondary, &status);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 // Past the last or the first value, the next or the previous document.
                 let last = self.current + 1 >= count;
                 let next_tip = match (last, browse.filtered) {

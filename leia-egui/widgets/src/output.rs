@@ -21,8 +21,26 @@ use crate::words::{Text, Words};
 use crate::{
     states::paint_skeleton,
     table::{keep_the_wheel, style_scroll_bar},
-    theme::{self, c},
+    theme::{self, Role, c},
 };
+
+/// A short report whole, such as ssh's last lines: each line in monospace, as it is, wrapped, in
+/// a muted box the width wide. A long one is an [`Output`].
+pub fn lines<'a>(ui: &mut Ui, lines: impl IntoIterator<Item = &'a str>) {
+    egui::Frame::new()
+        .fill(c().muted)
+        .corner_radius(theme::RADIUS)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for line in lines {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(line).monospace().color(c().fg)).wrap(),
+                );
+            }
+        });
+}
 
 /// A line's height: Hack at 12 px and its leading.
 pub const LINE: f32 = 18.0;
@@ -154,17 +172,14 @@ impl<'a> Output<'a> {
 
         // The header: the title, the lines shown, and Follow.
         let mut switched = None;
-        theme::row(ui, 20.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, self.title, 13.0, c().fg, true);
-            theme::label(
+        crate::layout::row(ui, 20.0, crate::layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, self.title);
+            theme::role(
                 ui,
+                Role::Secondary,
                 shown(tr, shown_top, rows, report.count),
-                12.0,
-                c().muted_fg,
-                false,
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            crate::layout::at_right(ui, crate::layout::GAP_S, |ui| {
                 let switch = theme::switch(ui, follow).on_hover_text(tr.text(if follow {
                     Text::OutputFollowStop
                 } else {
@@ -173,7 +188,7 @@ impl<'a> Output<'a> {
                 if switch.clicked() {
                     switched = Some(!follow);
                 }
-                theme::label(ui, tr.text(Text::OutputFollow), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.text(Text::OutputFollow));
             });
         });
         // 8 px between the header and the pane, whatever the page's spacing.

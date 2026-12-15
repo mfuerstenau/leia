@@ -2,10 +2,11 @@
 //! forgets it alone, then, below a rule, Clear all. The open window's recent paths and Remote's
 //! recent hosts.
 
-use egui::{Frame, Margin, Popup, PopupCloseBehavior, RectAlign, Stroke, Ui};
+use egui::{Popup, Ui};
 
 use crate::{
     button::{Button, IconButton, MenuItem, Side, Size},
+    popover,
     theme::{self, c},
 };
 
@@ -79,56 +80,44 @@ fn show(
         ui.ctx()
             .request_discard("the recent button changed its width"); // not words: a reason
     }
-    let frame = Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::same(6))
-        .shadow(ui.visuals().popup_shadow);
     let mut picked = None;
-    Popup::from_toggle_button_response(&response)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .align(RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .frame(frame)
-        .show(|ui| {
-            let width = menu_width(ui, entries, words.clear);
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 2.0;
-            for (i, entry) in entries.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = TRASH_GAP;
-                    let item = ui
-                        .allocate_ui_with_layout(
-                            egui::vec2(width - TRASH - TRASH_GAP, Size::Compact.height()),
-                            egui::Layout::top_down(egui::Align::Min),
-                            |ui| MenuItem::new(entry).show(ui).on_hover_text(entry),
-                        )
-                        .inner;
-                    if item.clicked() {
-                        picked = Some(Picked::Entry(i));
-                    }
-                    if IconButton::new(crate::icons::TRASH)
-                        .glyph_size(14.0)
-                        .show(ui)
-                        .on_hover_text(words.forget_tip)
-                        .clicked()
-                    {
-                        picked = Some(Picked::Forget(i));
-                    }
-                });
-            }
-            ui.add_space(2.0);
-            theme::rule(ui);
-            ui.add_space(2.0);
-            if MenuItem::new(words.clear)
-                .show(ui)
-                .on_hover_text(words.clear_tip)
-                .clicked()
-            {
-                picked = Some(Picked::Clear);
-            }
-        });
+    let width = menu_width(ui, entries, words.clear);
+    let margins = 2.0 * f32::from(popover::MENU_MARGIN);
+    popover::menu(&response, width + margins, |ui| {
+        for (i, entry) in entries.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = TRASH_GAP;
+                let item = ui
+                    .allocate_ui_with_layout(
+                        egui::vec2(width - TRASH - TRASH_GAP, Size::Compact.height()),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| MenuItem::new(entry).show(ui).on_hover_text(entry),
+                    )
+                    .inner;
+                if item.clicked() {
+                    picked = Some(Picked::Entry(i));
+                }
+                if IconButton::new(crate::icons::TRASH)
+                    .glyph_size(14.0)
+                    .show(ui)
+                    .on_hover_text(words.forget_tip)
+                    .clicked()
+                {
+                    picked = Some(Picked::Forget(i));
+                }
+            });
+        }
+        ui.add_space(2.0);
+        theme::rule(ui);
+        ui.add_space(2.0);
+        if MenuItem::new(words.clear)
+            .show(ui)
+            .on_hover_text(words.clear_tip)
+            .clicked()
+        {
+            picked = Some(Picked::Clear);
+        }
+    });
     if matches!(picked, Some(Picked::Entry(_) | Picked::Clear)) {
         Popup::close_all(ui.ctx());
     }

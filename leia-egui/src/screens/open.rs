@@ -22,13 +22,14 @@ use crate::{
     widgets::path::{PathField, PathLook},
     words,
 };
-use leia_widgets::layout;
 use leia_widgets::{
     alert::{Kind, alert},
     button::Size,
+    icons, layout,
     recent::{self, Picked},
     states::Action,
-    theme::{self, Tone, Variant},
+    status,
+    theme::{self, Role, Tone, Variant},
 };
 
 /// How many recent paths the menu shows; the arrows step through all of them.
@@ -199,27 +200,15 @@ impl OpenScreen {
                 } else {
                     crate::format::tilde(closed)
                 };
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Label,
                     tr.t_args("gui-open-closed", &[Arg::text("path", path)]),
-                    13.0,
-                    theme::c().muted_fg,
-                    false,
                 );
             });
         }
         let Some(view) = self.session.view().cloned() else {
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-open-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-open-not-started");
             return None;
         };
         if view.state == OpenWindowState::Opened {
@@ -241,7 +230,7 @@ impl OpenScreen {
         }
         theme::card(ui, |ui| {
             layout::vbox(ui, layout::GAP_S, |ui| {
-                theme::label(ui, tr.t("common-path"), 13.0, theme::c().fg, true);
+                theme::role(ui, Role::Strong, tr.t("common-path"));
                 self.path_row(ui, client, &view, host);
                 if let Some(error) = &view.error {
                     nav = self.error(ui, client, &view, error);
@@ -272,13 +261,13 @@ impl OpenScreen {
             let hint = tr.t("gui-open-hint");
             let compact = theme::compact(ui);
             if compact {
-                theme::paragraph(ui, &hint, 12.0, theme::c().faint_fg);
+                theme::role_wrap(ui, Role::Faint, &hint);
             }
-            theme::row(ui, 36.0, |ui| {
+            layout::row(ui, 36.0, layout::GAP_S, |ui| {
                 if !compact {
-                    theme::label(ui, &hint, 12.0, theme::c().faint_fg, false);
+                    theme::role(ui, Role::Faint, &hint);
                 }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     let opening = view.state == OpenWindowState::Opening;
                     if opening {
                         ui.add_enabled_ui(false, |ui| {
@@ -300,7 +289,7 @@ impl OpenScreen {
 
     fn directory_option(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
         let tr = &crate::words::tr(ui.ctx());
-        theme::label(ui, tr.t("common-directory"), 13.0, theme::c().fg, true);
+        theme::role(ui, Role::Strong, tr.t("common-directory"));
         let active = DIRECTORIES
             .iter()
             .position(|d| *d == view.directory)
@@ -308,34 +297,22 @@ impl OpenScreen {
         if let Some(i) = theme::segmented(ui, &["FS", "MMAP", "NIO"], active) {
             self.call_options(client, Some(DIRECTORIES[i]), None);
         }
-        theme::label(
-            ui,
-            tr.t("gui-open-directory-hint"),
-            12.0,
-            theme::c().muted_fg,
-            false,
-        );
+        theme::role(ui, Role::Secondary, tr.t("gui-open-directory-hint"));
     }
 
     fn reader_option(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
         let tr = &crate::words::tr(ui.ctx());
-        theme::label(ui, tr.t("gui-open-reader"), 13.0, theme::c().fg, true);
+        theme::role(ui, Role::Strong, tr.t("gui-open-reader"));
         layout::hbox(ui, 10.0, |ui| {
             let switch = theme::switch(ui, view.mode == OpenMode::Reader);
             leia_widgets::keys::cap(&switch, "N");
-            let caption = theme::label(
-                ui,
-                tr.t("gui-open-reader-switch"),
-                13.0,
-                theme::c().muted_fg,
-                false,
-            );
+            let caption = theme::role(ui, Role::Label, tr.t("gui-open-reader-switch"));
             // The caption clicks too, but isn't a focus stop of its own.
             if switch.clicked() || caption.interact(egui::Sense::CLICK).clicked() {
                 self.call_options(client, None, Some(flip(view.mode)));
             }
         });
-        theme::paragraph(ui, tr.t("gui-open-reader-hint"), 12.0, theme::c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-open-reader-hint"));
     }
 
     /// The path, which the browser picks on leia's machine: the host's in remote mode.
@@ -373,8 +350,7 @@ impl OpenScreen {
             return;
         }
         let tr = &crate::words::tr(ui.ctx());
-        theme::row(ui, Size::Regular.height(), |ui| {
-            ui.spacing_mut().item_spacing.x = recent::GAP;
+        layout::row(ui, Size::Regular.height(), recent::GAP, |ui| {
             let width = ui.available_width() - recent::width(ui, RECENT_ID);
             ui.allocate_ui_with_layout(
                 egui::vec2(width, Size::Regular.height()),
@@ -489,15 +465,9 @@ impl OpenScreen {
         // After a reopen, the index as it is now.
         let opened = current.filter(|c| c.path == opened.path).unwrap_or(opened);
         theme::card(ui, |ui| {
-            ui.horizontal(|ui| {
+            layout::hbox(ui, layout::GAP_S, |ui| {
                 theme::badge(ui, &tr.t("gui-open-opened-badge"), Tone::Success);
-                theme::truncated(
-                    ui,
-                    crate::format::tilde(&opened.path),
-                    13.0,
-                    theme::c().fg,
-                    true,
-                );
+                theme::role_cut(ui, Role::Strong, crate::format::tilde(&opened.path));
             });
             let mode = tr.t(match opened.mode {
                 OpenMode::Reader => "gui-open-mode-reader",
@@ -520,8 +490,9 @@ impl OpenScreen {
                 ),
                 None => indexes,
             };
-            theme::paragraph(
+            theme::role_wrap(
                 ui,
+                Role::Label,
                 tr.t_args(
                     "gui-open-read-by",
                     &[
@@ -530,21 +501,19 @@ impl OpenScreen {
                         Arg::text("counts", counts),
                     ],
                 ),
-                13.0,
-                theme::c().muted_fg,
             );
             for skipped in &opened.skipped {
-                theme::paragraph(
+                status::hint(
                     ui,
-                    tr.t_args(
+                    icons::ALERT_TRIANGLE,
+                    Tone::Warning,
+                    &tr.t_args(
                         "gui-open-skipped",
                         &[
                             Arg::text("path", &skipped.path),
                             Arg::text("message", &skipped.message),
                         ],
                     ),
-                    12.0,
-                    theme::c().amber,
                 );
             }
             layout::vbox(ui, layout::GAP_S, |ui| {
@@ -555,8 +524,7 @@ impl OpenScreen {
                     theme::c().faint_fg,
                     true,
                 );
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                layout::flow(ui, 6.0, 6.0, |ui| {
                     let mut features: Vec<String> = opened
                         .features
                         .iter()
@@ -569,8 +537,7 @@ impl OpenScreen {
                 });
             });
             theme::rule(ui);
-            theme::row(ui, 36.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::row(ui, 36.0, layout::GAP_S, |ui| {
                 let why = crate::screens::index::why_not(tr, opened);
                 let reopen = ui
                     .add_enabled_ui(why.is_none(), |ui| {
@@ -591,7 +558,7 @@ impl OpenScreen {
                 if close.clicked() {
                     self.index_ask = Some(false);
                 }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     if theme::button(ui, &tr.t("gui-open-another"), Variant::Outline).clicked() {
                         self.start(client, None, None);
                     }

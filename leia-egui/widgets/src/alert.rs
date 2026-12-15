@@ -6,7 +6,7 @@ use egui::{Frame, Margin, Stroke, Ui};
 use super::states::{Action, actions};
 use crate::{
     icons,
-    theme::{self, c},
+    theme::{self, Role, c},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,19 +67,12 @@ pub fn field_error(ui: &mut Ui, message: &str) {
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         theme::icon(ui, icons::ALERT_CIRCLE, 13.0, c().red);
-        theme::paragraph(ui, message, 12.0, c().red);
+        theme::role_wrap(ui, Role::Error, message);
     });
 }
 
-/// A framed line of what a page shows by, such as the posting it came with: `glyph`, `label` and
-/// `detail`, with `actions` as small buttons at its right; answers the one clicked.
-pub fn strip(
-    ui: &mut Ui,
-    glyph: &str,
-    label: &str,
-    detail: &str,
-    actions: &[&str],
-) -> Option<usize> {
+/// The frame of a [`strip`] and of a bar of controls like it: muted, bordered, the width whole.
+pub fn panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
     Frame::new()
         .fill(c().muted)
         .stroke(Stroke::new(1.0, c().border))
@@ -92,23 +85,48 @@ pub fn strip(
         })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            theme::row(ui, 32.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, glyph, 14.0, c().fg);
-                theme::label(ui, label, 13.0, c().fg, true);
-                theme::truncated(ui, detail, 13.0, c().muted_fg, false);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let mut clicked = None;
-                    for (i, action) in actions.iter().enumerate().rev() {
-                        if theme::small_button(ui, action, theme::Variant::Outline).clicked() {
-                            clicked = Some(i);
-                        }
+            add(ui)
+        })
+}
+
+/// A framed line of what a page shows by, such as the posting it came with: `glyph`, `label` and
+/// `detail`, with `actions` as small buttons at its right; answers the one clicked.
+pub fn strip(
+    ui: &mut Ui,
+    glyph: &str,
+    label: &str,
+    detail: &str,
+    actions: &[&str],
+) -> Option<usize> {
+    panel(ui, |ui| {
+        crate::layout::row(ui, 32.0, 8.0, |ui| {
+            theme::icon(ui, glyph, 14.0, c().fg);
+            theme::role(ui, Role::Strong, label);
+            theme::role_cut(ui, Role::Label, detail);
+            crate::layout::at_right(ui, 8.0, |ui| {
+                let mut clicked = None;
+                for (i, action) in actions.iter().enumerate().rev() {
+                    if theme::small_button(ui, action, theme::Variant::Outline).clicked() {
+                        clicked = Some(i);
                     }
-                    clicked
-                })
-                .inner
+                }
+                clicked
             })
         })
-        .inner
+    })
+    .inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panel_takes_the_width() {
+        crate::layout::tests::frame(|ui| {
+            let width = ui.available_width();
+            let rect = panel(ui, |ui| ui.label("x")).response.rect; // not words
+            assert_eq!(rect.width(), width);
+        });
+    }
 }

@@ -6,8 +6,19 @@ use egui::{Frame, Id, Key, Margin, Modifiers, Stroke, Ui};
 use super::states::{Action, actions_width};
 use crate::{
     keys,
-    theme::{self, c},
+    theme::{self, Role, c},
 };
+
+/// The frame of a modal: the card's fill and border, `margin` inside, lifted by the window's
+/// shadow.
+pub fn frame(ctx: &egui::Context, margin: i8) -> Frame {
+    Frame::new()
+        .fill(c().card)
+        .stroke(Stroke::new(1.0, c().border))
+        .corner_radius(10)
+        .inner_margin(Margin::same(margin))
+        .shadow(ctx.global_style().visuals.window_shadow)
+}
 
 /// What the user answered.
 #[derive(Default, Debug)]
@@ -64,27 +75,20 @@ impl<'a> Dialog<'a> {
     /// Shows the dialog over everything, with `extra` between the question and the actions.
     pub fn show(self, ctx: &egui::Context, extra: impl FnOnce(&mut Ui)) -> DialogAnswer {
         let mut answer = DialogAnswer::default();
-        let frame = Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(10)
-            .inner_margin(Margin::same(24))
-            .shadow(ctx.global_style().visuals.window_shadow);
         let question = Id::unique((self.title, self.body));
         egui::Modal::new(self.id)
-            .frame(frame)
+            .frame(frame(ctx, 24))
             .backdrop_color(c().backdrop)
             .show(ctx, |ui| {
                 ui.set_width(self.width.min(ui.ctx().content_rect().width() - 96.0));
                 ui.spacing_mut().item_spacing.y = 20.0;
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    theme::label(ui, self.title, 16.0, c().fg, true);
-                    theme::paragraph(ui, self.body, 13.0, c().muted_fg);
+                    theme::role(ui, Role::PaneTitle, self.title);
+                    theme::role_wrap(ui, Role::Label, self.body);
                 });
                 extra(ui);
-                theme::row(ui, 36.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                crate::layout::row(ui, 36.0, crate::layout::GAP_S, |ui| {
                     let (left, right) = self.actions.split_at(self.leading.min(self.actions.len()));
                     for (i, (label, variant)) in left.iter().enumerate() {
                         let button = theme::button(ui, label, *variant);
@@ -126,6 +130,31 @@ impl<'a> Dialog<'a> {
     }
 }
 
+/// The actions at the right of a dialog's foot, small, in their order; answers the one clicked.
+pub fn footer(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
+    let mut clicked = None;
+    crate::layout::row(ui, 36.0, crate::layout::GAP_S, |ui| {
+        crate::layout::at_right(ui, crate::layout::GAP_S, |ui| {
+            for (i, (label, variant)) in actions.iter().enumerate().rev() {
+                if theme::small_button(ui, label, *variant).clicked() {
+                    clicked = Some(i);
+                }
+            }
+        });
+    });
+    clicked
+}
+
+/// A dialog's close button, an X, with its tip that Esc closes it too.
+pub fn close_button(ui: &mut Ui) -> egui::Response {
+    crate::button::IconButton::new(crate::icons::X)
+        .show(ui)
+        .on_hover_text(crate::words::text(
+            ui.ctx(),
+            crate::words::Text::Close { key: "Esc" },
+        ))
+}
+
 /// A window's own dialog, as the export and convert windows are: its title and what it does, a
 /// close button, and `add` below them, over the backdrop. Answers whether the close button was
 /// clicked; Esc is the caller's, whose meaning differs by state.
@@ -137,15 +166,9 @@ pub fn window(
     body: &str,
     add: impl FnOnce(&mut Ui),
 ) -> bool {
-    let frame = Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(10)
-        .inner_margin(Margin::same(24))
-        .shadow(ctx.global_style().visuals.window_shadow);
     let mut closed = false;
     egui::Modal::new(Id::unique(("leia-window", id_salt)))
-        .frame(frame)
+        .frame(frame(ctx, 24))
         .backdrop_color(c().backdrop)
         .show(ctx, |ui| {
             ui.set_width(width.min(ui.ctx().content_rect().width() - 48.0));
@@ -155,20 +178,12 @@ pub fn window(
                 ui.vertical(|ui| {
                     ui.set_width(room);
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    theme::label(ui, title, 16.0, c().fg, true);
+                    theme::role(ui, Role::PaneTitle, title);
                     if !body.is_empty() {
-                        theme::paragraph(ui, body, 13.0, c().muted_fg);
+                        theme::role_wrap(ui, Role::Label, body);
                     }
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    closed = crate::button::IconButton::new(crate::icons::X)
-                        .show(ui)
-                        .on_hover_text(crate::words::text(
-                            ui.ctx(),
-                            crate::words::Text::Close { key: "Esc" },
-                        ))
-                        .clicked();
-                });
+                closed = crate::layout::at_right_top(ui, |ui| close_button(ui).clicked());
             });
             add(ui);
         });

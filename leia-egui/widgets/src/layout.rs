@@ -57,10 +57,29 @@ pub fn vbox<R>(ui: &mut Ui, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
-/// The items of `add` at the right edge of what is left of the row, the first one rightmost, at
-/// the row's top: a right-to-left layout.
-pub fn at_right<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+/// The items of `add` at the right edge of what is left of the row, the first one rightmost, `gap`
+/// apart and centred on the row's height: a right-to-left layout, such as a pane's buttons.
+pub fn at_right<R>(ui: &mut Ui, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        add(ui)
+    })
+    .inner
+}
+
+/// [`at_right`] at the row's top, with the row's gap: for items beside a text of several lines.
+pub fn at_right_top<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.with_layout(Layout::right_to_left(Align::Min), add).inner
+}
+
+/// Items left to right, `gap_x` apart, wrapped onto the next line `gap_y` below where the width
+/// ends: egui's `horizontal_wrapped`, for chips and tags.
+pub fn flow<R>(ui: &mut Ui, gap_x: f32, gap_y: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap_x, gap_y);
+        add(ui)
+    })
+    .inner
 }
 
 /// A cell `width` wide and `height` high, its items left to right and aligned by `align`, as the
@@ -76,6 +95,20 @@ pub fn cell<R>(
         ui.set_width(width);
         add(ui)
     })
+    .inner
+}
+
+/// A cell `width` wide and `height` high, its items at its right edge, the first one rightmost,
+/// centred on its height: a column of numbers or sizes.
+pub fn cell_right<R>(ui: &mut Ui, width: f32, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.set_width(width);
+            add(ui)
+        },
+    )
     .inner
 }
 
@@ -129,7 +162,7 @@ pub(crate) mod tests {
             let (text, after, button) = hbox_top(ui, GAP_S, |ui| {
                 let text = cell(ui, 92.0, 16.0, Align::Center, |ui| sized(ui, 30.0, 12.0));
                 let after = sized(ui, 10.0, 10.0);
-                let button = at_right(ui, |ui| sized(ui, 50.0, 20.0));
+                let button = at_right_top(ui, |ui| sized(ui, 50.0, 20.0));
                 (text, after, button)
             });
             assert_eq!(after.left() - text.left(), 92.0 + GAP_S);
@@ -167,5 +200,45 @@ pub(crate) mod tests {
         // egui lays out once: hbox can't know the control's height when it places the text.
         let (text, control) = centres(|ui, add| hbox(ui, GAP_S, |ui| add(ui)));
         assert!(text < control);
+    }
+
+    #[test]
+    fn items_at_the_right_are_centred_on_the_row_and_gap_apart() {
+        frame(|ui| {
+            let right = ui.max_rect().right();
+            let (first, second) = row(ui, 36.0, GAP_S, |ui| {
+                sized(ui, 10.0, 10.0);
+                at_right(ui, GAP_M, |ui| {
+                    (sized(ui, 50.0, 20.0), sized(ui, 30.0, 20.0))
+                })
+            });
+            assert_eq!(first.right(), right);
+            assert_eq!(first.left() - second.right(), GAP_M);
+            assert_eq!(first.center().y, ui.min_rect().top() + 18.0);
+        });
+    }
+
+    #[test]
+    fn a_cell_at_the_right_ends_its_items_at_its_right_edge() {
+        frame(|ui| {
+            let cell = ui.cursor().min;
+            let item = cell_right(ui, 80.0, 18.0, |ui| sized(ui, 30.0, 10.0));
+            assert_eq!(item.right(), cell.x + 80.0);
+            assert_eq!(item.center().y, cell.y + 9.0);
+        });
+    }
+
+    #[test]
+    fn a_flow_wraps_at_its_width_with_both_gaps() {
+        frame(|ui| {
+            let items = cell(ui, 100.0, 0.0, Align::Min, |ui| {
+                flow(ui, GAP_S, GAP_XS, |ui| {
+                    (0..3).map(|_| sized(ui, 40.0, 20.0)).collect::<Vec<_>>()
+                })
+            });
+            assert_eq!(items[1].left() - items[0].right(), GAP_S);
+            assert_eq!(items[2].left(), items[0].left());
+            assert_eq!(items[2].top() - items[0].bottom(), GAP_XS);
+        });
     }
 }
