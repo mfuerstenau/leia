@@ -67,13 +67,28 @@ public final class OverviewModel {
         record Cancel(long jobId) implements Request {}
     }
 
-    /** The sort after {@code sort}, as the TUI's {@code s} cycles them. */
+    /**
+     * The sort after {@code sort}, as the TUI's {@code s} cycles them: the four of its columns; a sort
+     * by another column, which the GUI's titles ask for (ADR 0169), starts the cycle again.
+     */
     public static OverviewSort nextSort(OverviewSort sort) {
         return switch (sort) {
             case NUMBER -> OverviewSort.NAME;
             case NAME -> OverviewSort.TERMS;
             case TERMS -> OverviewSort.STORED;
-            case STORED -> OverviewSort.NUMBER;
+            case STORED, POSTINGS, DOC_VALUES, POINTS_VECTOR -> OverviewSort.NUMBER;
+        };
+    }
+
+    /** What a field's postings hold, from none to offsets; custom frequencies are frequencies. */
+    private static int postingsRank(IndexField field) {
+        return switch (field.indexOptions()) {
+            case NONE -> 0;
+            case DOCS -> 1;
+            case DOCS_AND_FREQS -> 2;
+            case DOCS_AND_CUSTOM_FREQS -> 3;
+            case DOCS_AND_FREQS_AND_POSITIONS -> 4;
+            case DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS -> 5;
         };
     }
 
@@ -623,6 +638,11 @@ public final class OverviewModel {
             case NAME -> directed(Comparator.comparing(IndexField::name));
             case TERMS -> countsLast(this::termCount);
             case STORED -> countsLast(this::storedCount);
+            case POSTINGS -> directed(Comparator.comparingInt(OverviewModel::postingsRank));
+            case DOC_VALUES -> directed(Comparator.comparing(IndexField::docValuesType));
+            case POINTS_VECTOR ->
+                directed(Comparator.comparingInt(IndexField::pointDimensionCount)
+                        .thenComparingInt(IndexField::vectorDimension));
         };
         Comparator<IndexField> comparator = byKey.thenComparingInt(IndexField::number);
         order = IntStream.range(0, fields.size())

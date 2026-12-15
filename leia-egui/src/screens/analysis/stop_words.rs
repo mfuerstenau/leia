@@ -3,19 +3,19 @@
 //! keeps it whether the dialog is open or not (leia's ADR 0144 §5); the dialog keeps only what is
 //! being chosen.
 
-use egui::{Align, Key, Layout, Modifiers, Ui};
+use egui::{Align, Key, Modifiers, Ui};
 
 use crate::{
     i18n::Arg,
-    icons,
     protocol::{AnalysisView, AutoStopWords},
-    shell,
-    theme::{self, Variant, c},
-    widgets::{
-        field::TextField,
-        jobs::{Job, job_row},
-    },
+    widgets::jobs::{Job, job_row},
     words,
+};
+use leia_widgets::{
+    details, dialog,
+    field::TextField,
+    layout,
+    theme::{self, Role, Variant, c},
 };
 
 const WIDTH: f32 = 600.0;
@@ -103,102 +103,94 @@ impl StopWordsForm {
         let mut answer = Answer::default();
         let stop_words = &view.stop_words;
         let running = stop_words.running;
-        let modal = egui::Modal::new(egui::Id::unique("leia-analysis-stop-words"))
-            .frame(
-                egui::Frame::new()
-                    .fill(c().card)
-                    .stroke(egui::Stroke::new(1.0, c().border))
-                    .corner_radius(10)
-                    .inner_margin(egui::Margin::same(24))
-                    .shadow(ctx.global_style().visuals.window_shadow),
-            )
-            .backdrop_color(c().backdrop)
-            .show(ctx, |ui| {
-                ui.set_width(WIDTH.min(ctx.content_rect().width() - 96.0));
-                ui.spacing_mut().item_spacing.y = 16.0;
-                self.head(ui, &mut answer);
-                if let Some(why) = &view.stop_words_unsupported {
-                    theme::paragraph(
-                        ui,
-                        tr.t_args(
-                            "gui-analysis-auto-unsupported",
-                            &[Arg::text("why", words::text(tr, why))],
-                        ),
-                        13.0,
-                        c().muted_fg,
-                    );
-                } else {
-                    ui.add_enabled_ui(!running, |ui| {
-                        ui.spacing_mut().item_spacing.y = 16.0;
-                        self.threshold(ui);
-                        self.fields(ui, &view.fields);
-                    });
+        let title = tr.t("common-stop-words-title");
+        let body = tr.t("gui-stop-words-body");
+        let closed = dialog::window(ctx, "analysis-stop-words", WIDTH, &title, &body, |ui| {
+            ui.spacing_mut().item_spacing.y = 16.0;
+            if let Some(why) = &view.stop_words_unsupported {
+                theme::role_wrap(
+                    ui,
+                    Role::Label,
+                    tr.t_args(
+                        "gui-analysis-auto-unsupported",
+                        &[Arg::text("why", words::text(tr, why))],
+                    ),
+                );
+            } else {
+                ui.add_enabled_ui(!running, |ui| {
+                    ui.spacing_mut().item_spacing.y = 16.0;
+                    self.threshold(ui);
+                    self.fields(ui, &view.fields);
+                });
+            }
+            if let Some(error) = &self.error {
+                theme::role_wrap(ui, Role::Error, error.as_str());
+            }
+            theme::rule(ui);
+            if running {
+                let job = Job {
+                    label: tr.t("gui-stop-words-finding"),
+                    fraction: None,
+                    detail: tr.t_args(
+                        "gui-stop-words-scanned",
+                        &[Arg::number("count", stop_words.scanned)],
+                    ),
+                    place: None,
+                    failed: false,
+                    link: None,
+                    done: false,
+                };
+                if job_row(ui, &job, &[(&tr.t("gui-action-stop"), Variant::Ghost)]).is_some() {
+                    answer.stop = true;
                 }
-                if let Some(error) = &self.error {
-                    theme::paragraph(ui, error.as_str(), 12.0, c().red);
-                }
-                theme::rule(ui);
-                if running {
-                    let job = Job {
-                        label: tr.t("gui-stop-words-finding"),
-                        fraction: None,
-                        detail: tr.t_args(
-                            "gui-stop-words-scanned",
-                            &[Arg::number("count", stop_words.scanned)],
-                        ),
-                        place: None,
-                        failed: false,
-                        link: None,
-                        done: false,
-                    };
-                    if job_row(ui, &job, &[(&tr.t("gui-action-stop"), Variant::Ghost)]).is_some() {
-                        answer.stop = true;
-                    }
-                } else if let Some(message) = &stop_words.message {
-                    theme::paragraph(ui, words::text(tr, message), 12.0, c().red);
-                } else if let Some(found) = &stop_words.found
-                    && found_words(ui, found)
-                {
-                    answer.clear = true;
-                }
-                theme::row(ui, 34.0, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        if running {
-                            if theme::small_button(ui, &tr.t("gui-action-stop"), Variant::Outline)
-                                .clicked()
-                            {
-                                answer.stop = true;
-                            }
-                        } else {
-                            let find = ui
-                                .add_enabled_ui(view.stop_words_unsupported.is_none(), |ui| {
-                                    theme::small_button(
-                                        ui,
-                                        &tr.t("gui-stop-words-find"),
-                                        Variant::Primary,
-                                    )
-                                })
-                                .inner;
-                            if find.clicked() {
-                                self.find(tr, &mut answer);
-                            }
-                        }
-                        if theme::small_button(ui, &tr.t("gui-action-close"), Variant::Ghost)
+            } else if let Some(message) = &stop_words.message {
+                theme::role_wrap(ui, Role::Error, words::text(tr, message));
+            } else if let Some(found) = &stop_words.found
+                && found_words(ui, found)
+            {
+                answer.clear = true;
+            }
+            layout::row(ui, 34.0, layout::GAP_S, |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
+                    if running {
+                        if theme::small_button(ui, &tr.t("gui-action-stop"), Variant::Outline)
                             .clicked()
                         {
-                            answer.closed = true;
+                            answer.stop = true;
                         }
-                    });
+                    } else {
+                        let find = ui
+                            .add_enabled_ui(view.stop_words_unsupported.is_none(), |ui| {
+                                theme::small_button(
+                                    ui,
+                                    &tr.t("gui-stop-words-find"),
+                                    Variant::Primary,
+                                )
+                            })
+                            .inner;
+                        if find.clicked() {
+                            self.find(tr, &mut answer);
+                        }
+                    }
+                    if theme::small_button(ui, &tr.t("gui-action-close"), Variant::Ghost).clicked()
+                    {
+                        answer.closed = true;
+                    }
                 });
             });
+        });
         if !running
             && view.stop_words_unsupported.is_none()
             && ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
         {
             self.find(tr, &mut answer);
         }
-        if modal.should_close() {
+        if closed {
+            answer.closed = true;
+        }
+        if !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             // Esc stops a search that runs, else closes.
             if running {
                 answer.stop = true;
@@ -219,33 +211,11 @@ impl StopWordsForm {
         }
     }
 
-    fn head(&self, ui: &mut Ui, answer: &mut Answer) {
-        let tr = &crate::words::tr(ui.ctx());
-        theme::row(ui, 44.0, |ui| {
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width() - 40.0);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, tr.t("common-stop-words-title"), 16.0, c().fg, true);
-                theme::paragraph(ui, tr.t("gui-stop-words-body"), 12.0, c().muted_fg);
-            });
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                if shell::icon_button(ui, icons::X)
-                    .on_hover_text(tr.t_args("gui-dialog-close", &[Arg::key("key", "Esc")]))
-                    .clicked()
-                {
-                    answer.closed = true;
-                }
-            });
-        });
-    }
-
     fn threshold(&mut self, ui: &mut Ui) {
         let tr = &crate::words::tr(ui.ctx());
-        theme::row(ui, 34.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("gui-stop-words-more-than"), 13.0, c().fg, false);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 34.0, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Body, tr.t("gui-stop-words-more-than"));
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 // Drawn right to left: the choices in reverse.
                 let active = usize::from(self.percent);
                 let choices = [
@@ -264,9 +234,8 @@ impl StopWordsForm {
 
     fn fields(&mut self, ui: &mut Ui, fields: &[String]) {
         let tr = &crate::words::tr(ui.ctx());
-        theme::row(ui, 28.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("common-column-fields"), 13.0, c().fg, false);
+        layout::row(ui, 28.0, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Body, tr.t("common-column-fields"));
             let note = if self.chosen.is_empty() {
                 tr.t("gui-stop-words-none-chosen")
             } else {
@@ -278,8 +247,8 @@ impl StopWordsForm {
                     ],
                 )
             };
-            theme::label(ui, note, 12.0, c().muted_fg, false);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::role(ui, Role::Secondary, note);
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 if theme::small_button(ui, &tr.t("gui-stop-words-none"), Variant::Ghost).clicked() {
                     self.chosen.clear();
                 }
@@ -292,18 +261,14 @@ impl StopWordsForm {
             .max_height(120.0)
             .id_salt("analysis-stop-fields")
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                layout::flow(ui, 8.0, 8.0, |ui| {
                     for field in fields {
                         let on = self.chosen.contains(field);
-                        ui.allocate_ui(egui::vec2(130.0, 20.0), |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 8.0;
-                                if theme::checkbox(ui, on).clicked() {
-                                    toggle(&mut self.chosen, field, fields);
-                                }
-                                theme::truncated(ui, field.as_str(), 13.0, c().fg, false);
-                            });
+                        layout::cell(ui, 130.0, 20.0, Align::Center, |ui| {
+                            if theme::checkbox(ui, on).clicked() {
+                                toggle(&mut self.chosen, field, fields);
+                            }
+                            theme::role_cut(ui, Role::Body, field.as_str());
                         });
                     }
                 });
@@ -330,35 +295,24 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
         .filter(|f| !f.words.is_empty())
         .collect();
     let words: usize = with.iter().map(|f| f.words.len()).sum();
-    let clear = theme::row(ui, 28.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, tr.t("gui-stop-words-found"), 13.0, c().fg, true);
-        theme::label(
-            ui,
-            tr.t_args(
-                "gui-stop-words-found-summary",
-                &[
-                    Arg::text(
-                        "words",
-                        crate::format::counted(tr, "common-count-words", words),
-                    ),
-                    Arg::text(
-                        "fields",
-                        crate::format::counted(tr, "gui-count-fields-in", with.len()),
-                    ),
-                    Arg::number("max", i64::from(found.max_doc_freq)),
-                ],
+    let summary = tr.t_args(
+        "gui-stop-words-found-summary",
+        &[
+            Arg::text(
+                "words",
+                crate::format::counted(tr, "common-count-words", words),
             ),
-            12.0,
-            c().muted_fg,
-            false,
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::small_button(ui, &tr.t("gui-action-clear"), Variant::Ghost)
-                .on_hover_text(tr.t("gui-stop-words-clear-tip"))
-                .clicked()
-        })
-        .inner
+            Arg::text(
+                "fields",
+                crate::format::counted(tr, "gui-count-fields-in", with.len()),
+            ),
+            Arg::number("max", i64::from(found.max_doc_freq)),
+        ],
+    );
+    let clear = details::section_with(ui, &tr.t("gui-stop-words-found"), &summary, |ui| {
+        theme::small_button(ui, &tr.t("gui-action-clear"), Variant::Ghost)
+            .on_hover_text(tr.t("gui-stop-words-clear-tip"))
+            .clicked()
     });
     egui::ScrollArea::vertical()
         .max_height(200.0)
@@ -366,15 +320,14 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             for field in with {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.allocate_ui(egui::vec2(96.0, 18.0), |ui| {
+                layout::hbox_top(ui, layout::GAP_S, |ui| {
+                    layout::cell(ui, 96.0, 18.0, Align::Min, |ui| {
                         theme::truncated(ui, field.field.as_str(), 12.0, c().fg, true);
                     });
-                    ui.allocate_ui(egui::vec2(28.0, 18.0), |ui| {
-                        theme::label(ui, field.words.len().to_string(), 12.0, c().muted_fg, false);
+                    layout::cell(ui, 28.0, 18.0, Align::Min, |ui| {
+                        theme::role(ui, Role::Secondary, field.words.len().to_string());
                     });
-                    theme::paragraph(ui, words_text(&field.words), 12.0, c().muted_fg);
+                    theme::role_wrap(ui, Role::Secondary, words_text(&field.words));
                 });
             }
         });

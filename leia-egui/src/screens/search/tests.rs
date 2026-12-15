@@ -122,15 +122,40 @@ fn each_mode_chooses_its_kind_of_field() {
 }
 
 #[test]
+fn a_header_on_a_list_leia_sorts_asks_it_and_stop_its_own_order() {
+    let columns = [Some(ListColumn::Doc), None];
+    let header = TableResponse {
+        sort: Some(leia_widgets::table::Sort::descending(0)),
+        ..TableResponse::default()
+    };
+    let asks = asks_of(SearchList::Hits, &columns, &header);
+    assert!(matches!(
+        asks[0],
+        Ask::Order(SearchList::Hits, Some(ListColumn::Doc), true)
+    ));
+    let gap = TableResponse {
+        sort: Some(leia_widgets::table::Sort::descending(1)),
+        ..TableResponse::default()
+    };
+    assert!(asks_of(SearchList::Hits, &columns, &gap).is_empty());
+    let stop = TableResponse {
+        stop_sorting: true,
+        ..TableResponse::default()
+    };
+    let asks = asks_of(SearchList::Scan, &columns, &stop);
+    assert!(matches!(asks[0], Ask::Order(SearchList::Scan, None, false)));
+    assert!(asks_of(SearchList::Recall, &[], &header).is_empty());
+}
+
+#[test]
 fn a_scroll_and_a_select_and_enter_ask_in_that_order() {
     let response = TableResponse {
-        scroll: Some(140),
+        load: Some(140),
         select: Some(3),
         activate: Some(3),
-        double: false,
-        sort: None,
+        ..TableResponse::default()
     };
-    let asks = asks_of(SearchList::Hits, &response);
+    let asks = asks_of(SearchList::Hits, &[], &response);
     assert!(matches!(asks[0], Ask::Scroll(SearchList::Hits, 140)));
     assert!(matches!(asks[1], Ask::Select(SearchList::Hits, 3)));
     assert!(matches!(asks[2], Ask::Open));
@@ -138,7 +163,7 @@ fn a_scroll_and_a_select_and_enter_ask_in_that_order() {
         activate: Some(7),
         ..TableResponse::default()
     };
-    let asks = asks_of(SearchList::Scan, &enter);
+    let asks = asks_of(SearchList::Scan, &[], &enter);
     assert!(matches!(asks[0], Ask::Select(SearchList::Scan, 7)));
     assert!(matches!(asks[1], Ask::Open));
 }
@@ -259,7 +284,7 @@ struct PopoverHarness {
 impl PopoverHarness {
     fn new() -> Self {
         let ctx = egui::Context::default();
-        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        theme::apply(&ctx, leia_widgets::theme::Theme::ZincDark, true);
         Self {
             ctx,
             screen: SearchScreen::default(),

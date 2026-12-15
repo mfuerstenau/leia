@@ -10,17 +10,19 @@
 use egui::{Id, Key, Modifiers, Response, TextEdit, Ui};
 
 use crate::i18n::Arg;
-use crate::{
+use crate::rpc::Call;
+use leia_widgets::{
     icons,
-    rpc::Call,
     theme::{self, Variant, c},
 };
 
 use super::{
     browser::{Browse, Browser},
+    picker::{self, Answer, Picker},
+};
+use leia_widgets::{
     button::{IconButton, Size},
     field,
-    picker::{self, Answer, Picker},
 };
 
 /// The room between the line and its browser's button.
@@ -279,7 +281,7 @@ mod tests {
     fn drawn(pick: Option<(Browse, &str)>) -> egui::Rect {
         use egui::{Align, Layout, Pos2, RawInput, Rect, vec2};
         let ctx = egui::Context::default();
-        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        theme::apply(&ctx, leia_widgets::theme::Theme::ZincDark, true);
         let calls = Recorder::default();
         let mut field = PathField::new("drawn");
         let mut rect = Rect::NOTHING;

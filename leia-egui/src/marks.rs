@@ -9,10 +9,8 @@ use egui::{
     text::{LayoutJob, TextWrapping},
 };
 
-use crate::{
-    protocol::{MatchSpan, Snippet},
-    theme::c,
-};
+use crate::protocol::{MatchSpan, Snippet};
+use leia_widgets::theme::c;
 
 /// The byte ranges of `spans` in a text that starts at byte `start` of its value and is `len`
 /// bytes long: cut to the text, the ones outside it left out, in order.

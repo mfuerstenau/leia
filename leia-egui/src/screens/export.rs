@@ -22,7 +22,6 @@ use crate::widgets::browser::Browse;
 use crate::{
     format::own_home,
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{CopyExport, SetExportOptions, StartExportWindow, StreamExport, WriteExport},
     protocol::{
         ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams, Message,
@@ -31,17 +30,23 @@ use crate::{
     remote::local_files::LocalFiles,
     rpc::Call,
     session::Session,
-    theme::{self, Variant, c},
     widgets::{
-        alert::{Kind, alert, field_error},
-        button::{Segmented, Size},
-        dialog,
-        field::select,
         jobs::{Job, job_row},
         path::{PathField, PathLook, on_host},
     },
     words,
 };
+use leia_widgets::dialog::footer;
+use leia_widgets::{
+    alert::{Kind, alert, field_error},
+    button::{Segmented, Size},
+    dialog,
+    field::select,
+    icons, keys,
+    theme::{self, Variant},
+};
+use leia_widgets::{layout, theme::Role};
+use leia_widgets::{status, theme::Tone};
 
 /// The dialog's width, as the frames have it.
 const WIDTH: f32 = 560.0;
@@ -490,7 +495,7 @@ impl ExportWindow {
             }
             Phase::Running => {
                 job_row(ui, &self.job_now(tr, view, closed), &[]);
-                theme::paragraph(ui, tr.t("gui-export-running-hint"), 12.0, c().muted_fg);
+                theme::role_wrap(ui, Role::Secondary, tr.t("gui-export-running-hint"));
                 let (hide, cancel) = (tr.t("gui-action-hide"), tr.t("gui-action-cancel"));
                 match footer(ui, &[(&hide, Variant::Ghost), (&cancel, Variant::Outline)]) {
                     Some(0) => asks.push(Ask::Hide),
@@ -499,7 +504,11 @@ impl ExportWindow {
                 }
             }
             Phase::Ended { ok, line } => {
-                outcome(ui, ok, &line);
+                if ok {
+                    status::outcome(ui, icons::CHECK, Tone::Success, &line);
+                } else {
+                    status::outcome(ui, icons::CIRCLE_X, Tone::Error, &line);
+                }
                 if footer(ui, &[(&tr.t("gui-action-close"), Variant::Primary)]).is_some() {
                     asks.push(Ask::Close);
                 }
@@ -514,9 +523,8 @@ impl ExportWindow {
         if let Some(host) = self.host.clone() {
             self.target_row(ui, tr, &host, starting, asks);
         }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("common-column-file"), 13.0, c().fg, true);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("common-column-file"));
             let shown_error = if here {
                 self.here_error(tr)
             } else {
@@ -567,7 +575,7 @@ impl ExportWindow {
                         }
                         (None, false) => tr.t("gui-export-file-hint"),
                     };
-                    theme::label(ui, hint, 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, hint);
                 }
             }
         });
@@ -592,9 +600,8 @@ impl ExportWindow {
                 primary_label(tr, view, &self.file.text),
             )
         };
-        theme::row(ui, 36.0, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 36.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let go = ui
                     .add_enabled_ui(!starting && !blank, |ui| {
                         theme::small_button(ui, &primary, Variant::Primary)
@@ -638,9 +645,8 @@ impl ExportWindow {
 impl ExportWindow {
     /// Where the file goes, in remote mode: this computer or the host.
     fn target_row(&self, ui: &mut Ui, tr: &Tr, host: &str, starting: bool, asks: &mut Vec<Ask>) {
-        theme::row(ui, Size::Regular.height(), |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            theme::label(ui, tr.t("gui-export-to"), 13.0, c().muted_fg, false);
+        layout::row(ui, Size::Regular.height(), 10.0, |ui| {
+            theme::role(ui, Role::Label, tr.t("gui-export-to"));
             let names = [
                 tr.t("gui-export-to-here"),
                 tr.t_args("gui-export-to-host", &[Arg::text("host", host)]),
@@ -872,11 +878,10 @@ fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
     let format = view.format.unwrap_or(TermExportFormat::Luke);
     let starting = view.state == ExportWindowState::Starting;
     ui.add_enabled_ui(!starting, |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                theme::label(ui, tr.t("gui-export-delimiter"), 13.0, c().muted_fg, false);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            // At the selects' height, so that "Delimiter" lines up with them.
+            layout::row(ui, Size::Regular.height(), 10.0, |ui| {
+                theme::role(ui, Role::Label, tr.t("gui-export-delimiter"));
                 let names: Vec<String> = DELIMITERS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 let current = DELIMITERS
@@ -887,7 +892,7 @@ fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
                     asks.push(terms_ask(DELIMITERS[i].0, format));
                 }
                 ui.add_space(14.0);
-                theme::label(ui, tr.t("gui-export-format"), 13.0, c().muted_fg, false);
+                theme::role(ui, Role::Label, tr.t("gui-export-format"));
                 let names: Vec<String> = FORMATS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 let current = FORMATS
@@ -898,7 +903,7 @@ fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
                     asks.push(terms_ask(delimiter, FORMATS[i].0));
                 }
             });
-            theme::paragraph(ui, tr.t("gui-export-format-hint"), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, tr.t("gui-export-format-hint"));
         });
     });
 }
@@ -919,14 +924,13 @@ fn document_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>
         "gui-export-no-rebuild"
     });
     ui.add_enabled_ui(view.rebuilds && !starting, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox_top(ui, layout::GAP_M, |ui| {
             let switch = theme::switch(ui, view.indexed_terms && view.rebuilds);
             let text = ui
                 .vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::label(ui, tr.t("gui-export-indexed"), 13.0, c().fg, false);
-                    theme::paragraph(ui, &why, 12.0, c().muted_fg);
+                    theme::role(ui, Role::Body, tr.t("gui-export-indexed"));
+                    theme::role_wrap(ui, Role::Secondary, &why);
                 })
                 .response;
             if switch.clicked() || text.interact(egui::Sense::CLICK).clicked() {
@@ -938,36 +942,6 @@ fn document_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>
             }
         });
     });
-}
-
-/// How the export ended: a check and the words, or a cross and why.
-fn outcome(ui: &mut Ui, ok: bool, line: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        let (glyph, color) = if ok {
-            (icons::CHECK, c().green)
-        } else {
-            (icons::CIRCLE_X, c().red)
-        };
-        theme::icon(ui, glyph, 16.0, color);
-        theme::paragraph(ui, line, 13.0, if ok { c().fg } else { c().red });
-    });
-}
-
-/// The actions at the right of a dialog's foot; answers the one clicked.
-pub fn footer(ui: &mut Ui, actions: &[(&str, Variant)]) -> Option<usize> {
-    let mut clicked = None;
-    theme::row(ui, 36.0, |ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for (i, (label, variant)) in actions.iter().enumerate().rev() {
-                if theme::small_button(ui, label, *variant).clicked() {
-                    clicked = Some(i);
-                }
-            }
-        });
-    });
-    clicked
 }
 
 #[cfg(test)]

@@ -1,9 +1,21 @@
-[package]
-name = "leia-egui"
+# The GUI and its widgets, a library of their own (ADR 0169): one Cargo.lock and one target/.
+[workspace]
+members = [".", "widgets"]
+
+[workspace.package]
 version = "1.3.0-SNAPSHOT"
 edition = "2024"
-description = "leia's GUI, in egui, over `leia --rpc` (ADR 0152)"
 license = "Apache-2.0"
+
+[workspace.dependencies]
+egui = "0.38"
+
+[package]
+name = "leia-egui"
+version.workspace = true
+edition.workspace = true
+description = "leia's GUI, in egui, over `leia --rpc` (ADR 0152)"
+license.workspace = true
 publish = false
 
 # The executable of the release, beside the leia script (ADR 0152).
@@ -14,9 +26,11 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 eframe = "0.38"
-egui = "0.38"
+egui.workspace = true
 # The token of askpass's loopback connection (ADR 0157).
 getrandom = "0.3"
+# The widgets the screens share (ADR 0169).
+leia-widgets = { path = "widgets" }
 png = "0.18"
 # leia's window as the system's file dialog's parent (issue #4, leia's ADR 0168).
 raw-window-handle = "0.6"

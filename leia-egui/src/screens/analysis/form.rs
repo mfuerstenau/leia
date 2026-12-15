@@ -11,11 +11,10 @@
 
 use std::collections::HashMap;
 
-use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
+use egui::{Frame, Key, Margin, Modifiers, Ui};
 
 use crate::{
     i18n::Arg,
-    icons,
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisComponent, AvailableComponent, Collation,
         CollationDecomposition, CollationStrength, GetAnalysisComponentsResult,
@@ -24,9 +23,15 @@ use crate::{
         StemDictionary, WordSet, WordSetSupport,
     },
     shell,
-    theme::{self, Variant, c},
-    widgets::field::{TextField, select},
 };
+use leia_widgets::{bands, dialog};
+use leia_widgets::{
+    details,
+    field::{TextField, select},
+    icons, table,
+    theme::{self, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 /// The dialog's size until the window is smaller.
 const WIDTH: f32 = 760.0;
@@ -201,17 +206,11 @@ impl AnalyzerForm {
         let content = ctx.content_rect();
         let width = WIDTH.min(content.width() - 96.0);
         let height = HEIGHT.min(content.height() - 80.0);
-        let frame = Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(10)
-            .inner_margin(Margin::same(20))
-            .shadow(ctx.global_style().visuals.window_shadow);
         let before = self.texts.clone();
         let draft_before = serde_json::to_value(&self.draft).ok();
         let mut try_it = false;
         let modal = egui::Modal::new(egui::Id::unique("leia-analysis-analyzer"))
-            .frame(frame)
+            .frame(dialog::frame(ctx, 20))
             .backdrop_color(c().backdrop)
             .show(ctx, |ui| {
                 ui.set_width(width - 40.0);
@@ -240,15 +239,13 @@ impl AnalyzerForm {
                     });
                 theme::rule(ui);
                 if let Some(error) = &self.error {
-                    theme::row(ui, 28.0, |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                    layout::row(ui, 28.0, layout::GAP_S, |ui| {
                         theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                        theme::paragraph(ui, error.as_str(), 12.0, c().red);
+                        theme::role_wrap(ui, Role::Error, error.as_str());
                     });
                 }
-                theme::row(ui, 34.0, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                layout::row(ui, 34.0, layout::GAP_S, |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
                         let button = ui
                             .add_enabled_ui(!self.trying(), |ui| {
                                 theme::small_button(ui, &tr.t("gui-analyzer-try"), Variant::Primary)
@@ -266,13 +263,7 @@ impl AnalyzerForm {
                             answer.closed = true;
                         }
                         if self.trying() {
-                            theme::label(
-                                ui,
-                                tr.t("gui-analyzer-trying"),
-                                12.0,
-                                c().muted_fg,
-                                false,
-                            );
+                            theme::role(ui, Role::Secondary, tr.t("gui-analyzer-trying"));
                             theme::spinner(ui, 13.0);
                         }
                     });
@@ -305,25 +296,12 @@ impl AnalyzerForm {
             .field
             .clone()
             .unwrap_or_else(|| tr.t("gui-analyzer-the-default"));
-        theme::row(ui, 40.0, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, tr.t("common-analyzer"), 16.0, c().fg, true);
-                theme::label(
-                    ui,
-                    tr.t_args("gui-analyzer-for", &[Arg::text("target", &target)]),
-                    12.0,
-                    c().muted_fg,
-                    false,
-                );
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                shell::icon_button(ui, icons::X)
-                    .on_hover_text(tr.t_args("gui-dialog-close", &[Arg::key("key", "Esc")]))
-                    .clicked()
-            })
-            .inner
-        })
+        bands::head_with(
+            ui,
+            &tr.t("common-analyzer"),
+            &tr.t_args("gui-analyzer-for", &[Arg::text("target", &target)]),
+            |ui| dialog::close_button(ui).clicked(),
+        )
     }
 
     fn kinds(&mut self, ui: &mut Ui) {
@@ -347,7 +325,7 @@ impl AnalyzerForm {
         } else if right && active + 1 < KINDS.len() {
             self.draft.kind = KINDS[active + 1];
         }
-        theme::row(ui, 30.0, |ui| {
+        layout::row(ui, 30.0, layout::GAP_S, |ui| {
             let tr = &crate::words::tr(ui.ctx());
             let names = [
                 tr.t("gui-analyzer-standard"),
@@ -358,8 +336,8 @@ impl AnalyzerForm {
             if let Some(i) = theme::segmented(ui, &names, active) {
                 self.draft.kind = KINDS[i];
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                theme::label(ui, tr.keys("Ctrl+← →"), 12.0, c().faint_fg, false);
+            layout::at_right(ui, layout::GAP_S, |ui| {
+                theme::role(ui, Role::Faint, tr.keys("Ctrl+← →"));
             });
         });
     }
@@ -469,11 +447,11 @@ impl AnalyzerForm {
         if let Some(shown) = shown
             && !lacks.is_empty()
         {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            layout::row(ui, 18.0, 6.0, |ui| {
                 theme::icon(ui, icons::INFO, 13.0, c().faint_fg);
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Faint,
                     tr.t_args(
                         "gui-analyzer-takes-no",
                         &[
@@ -481,9 +459,6 @@ impl AnalyzerForm {
                             Arg::text("what", or_list(tr, &lacks)),
                         ],
                     ),
-                    12.0,
-                    c().faint_fg,
-                    false,
                 );
             });
         }
@@ -740,18 +715,12 @@ impl AnalyzerForm {
         note: &str,
         available: &[AvailableComponent],
     ) {
-        let add = theme::row(ui, 28.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, title, 13.0, c().fg, true);
-            theme::label(ui, note, 12.0, c().muted_fg, false);
+        let add = details::section_with(ui, title, note, |ui| {
             if group == Group::Tokenizer {
                 return None;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let add = crate::words::tr(ui.ctx()).t(group.add_key());
-                picker(ui, ("add", group), &add, available) // not words: an id
-            })
-            .inner
+            let add = crate::words::tr(ui.ctx()).t(group.add_key());
+            picker(ui, ("add", group), &add, available) // not words: an id
         });
         if let Some(name) = add {
             let list = self.list(group);
@@ -819,8 +788,7 @@ impl AnalyzerForm {
         let mut renamed = None;
         let mut add_param = false;
         let tr = &crate::words::tr(ui.ctx());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+        layout::flow(ui, 8.0, 6.0, |ui| {
             let id = ("pick", group, index); // not words: an id
             if let Some(chosen) = picker(ui, id, &name, available) {
                 renamed = Some(chosen);
@@ -877,8 +845,7 @@ impl AnalyzerForm {
                 }
             }
             if group != Group::Tokenizer {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
+                layout::at_right(ui, 2.0, |ui| {
                     if shell::icon_button(ui, icons::X)
                         .on_hover_text(
                             tr.t_args("gui-analyzer-remove", &[Arg::text("name", &name)]),
@@ -962,7 +929,7 @@ impl AnalyzerForm {
                 TextField::new("analysis-shingle-min", &mut self.texts.shingle_min)
                     .width(64.0)
                     .show(ui);
-                theme::label(ui, tr.t("gui-analyzer-to"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-analyzer-to"));
                 TextField::new("analysis-shingle-max", &mut self.texts.shingle_max)
                     .width(64.0)
                     .show(ui);
@@ -1042,38 +1009,30 @@ enum RowAction {
 
 fn standard(ui: &mut Ui) {
     let tr = crate::words::tr(ui.ctx());
-    theme::paragraph(ui, tr.t("gui-analyzer-standard-note"), 13.0, c().muted_fg);
+    theme::role_wrap(ui, Role::Label, tr.t("gui-analyzer-standard-note"));
 }
 
 /// A wrapper's head: its title and summary, and its switch; answers whether it was switched.
 fn wrapper_head(ui: &mut Ui, title: &str, summary: &str, on: bool) -> bool {
-    theme::row(ui, 28.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::label(ui, summary, 12.0, c().muted_fg, false);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let tr = crate::words::tr(ui.ctx());
-            theme::switch(ui, on)
-                .on_hover_text(tr.t_args("gui-analyzer-on-off", &[Arg::text("what", title)]))
-                .clicked()
-        })
-        .inner
+    details::section_with(ui, title, summary, |ui| {
+        let tr = crate::words::tr(ui.ctx());
+        theme::switch(ui, on)
+            .on_hover_text(tr.t_args("gui-analyzer-on-off", &[Arg::text("what", title)]))
+            .clicked()
     })
 }
 
 fn form_row(ui: &mut Ui, label: &str, note: Option<&str>, control: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 16.0;
+    layout::hbox(ui, layout::GAP_L, |ui| {
         ui.vertical(|ui| {
             ui.set_width(LABEL);
             ui.spacing_mut().item_spacing.y = 2.0;
-            theme::label(ui, label, 13.0, c().fg, false);
+            theme::role(ui, Role::Body, label);
             if let Some(note) = note {
-                theme::label(ui, note, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, note);
             }
         });
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::hbox(ui, layout::GAP_S, |ui| {
             control(ui);
         });
     });
@@ -1149,7 +1108,7 @@ fn picker(
         } else {
             tr.t_args("gui-terms-of", &of(matches.len(), available.len()))
         };
-        theme::label(ui, caption, 12.0, c().faint_fg, false);
+        table::caption(ui, caption);
         if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             chosen = matches
                 .first()

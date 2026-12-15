@@ -121,16 +121,16 @@ fn each_ask_is_its_call() {
 fn a_tables_scroll_and_selection_ask_their_rows() {
     let response = TableResponse {
         select: Some(4),
-        scroll: Some(120),
+        load: Some(120),
         ..TableResponse::default()
     };
-    let asks = asks_of(9, &response);
+    let asks = asks_of(9, &[], &response);
     assert!(matches!(asks[..], [Ask::Scroll(9, 120), Ask::Token(4)]));
     let activated = TableResponse {
         activate: Some(2),
         ..TableResponse::default()
     };
-    assert!(matches!(asks_of(9, &activated)[..], [Ask::Token(2)]));
+    assert!(matches!(asks_of(9, &[], &activated)[..], [Ask::Token(2)]));
 }
 
 #[test]

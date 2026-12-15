@@ -13,11 +13,10 @@ mod viewer;
 
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
-use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
     format::{self, NONE, num},
     i18n::Arg,
-    icons, keys, marks,
+    marks,
     methods::{
         ArrangeDocuments, CancelDocuments, ClearDocumentsFilter, FilterDocuments, MarkDocuments,
         OpenDocumentsRow, PinDocumentsSegment, RebuildDocumentsField, RestoreDocuments,
@@ -38,18 +37,21 @@ use crate::{
     },
     rpc::{Call, Client},
     session::Session,
-    theme::{self, Tone, Variant, c},
     values::ValueTexts,
-    widgets::{
-        alert::{Kind, alert},
-        bands::{self, Foot},
-        field::{self, TextField, select},
-        jobs::{Job, job_row},
-        split, states,
-        table::{Column, Height, Table, TableResponse, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
 };
+use leia_widgets::button::{IconButton, Size, menu_item};
+use leia_widgets::details::{self, Props};
+use leia_widgets::{
+    alert::{self, Kind, alert},
+    bands::{self, Foot},
+    field::{self, TextField, select},
+    icons, keys, split, states, status,
+    table::{Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed},
+    theme::{self, Tone, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 use super::{Nav, analysis, commits, search, terms};
 use viewer::{Browse, Delimiters, Viewer, ViewerStep};
@@ -577,17 +579,7 @@ impl DocumentsScreen {
                 &Nav::Documents.title(tr),
                 &tr.t("gui-documents-description"),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-documents-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-documents-not-started");
             return None;
         };
         let mut view = view;
@@ -617,11 +609,7 @@ impl DocumentsScreen {
             );
         }
         if let Some(note) = words::opt(tr, &view.note) {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
-                theme::label(ui, note, 12.0, c().muted_fg, false);
-            });
+            status::hint(ui, icons::INFO, Tone::Neutral, &note);
         }
         if let Some(walk) = hit_strip(ui, &view) {
             out = Some(Out::Walk { forward: walk });
@@ -1018,9 +1006,10 @@ fn keys_of(
             numbers: view.numbers,
         });
     } else if pressed(Modifiers::CTRL, Key::S) {
+        // The TUI's s: # and the field's name; from a title's sort, back to #.
         let sort = match view.sort {
             DocumentsSort::Number => DocumentsSort::Name,
-            DocumentsSort::Name => DocumentsSort::Number,
+            _ => DocumentsSort::Number,
         };
         asks.push(Ask::Arrange {
             sort,
@@ -1114,10 +1103,8 @@ fn header(
         }
     };
     let title = |ui: &mut Ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            theme::row(ui, 26.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+        layout::vbox(ui, 6.0, |ui| {
+            layout::row(ui, 26.0, 10.0, |ui| {
                 theme::label(
                     ui,
                     tr.t_args(
@@ -1135,12 +1122,12 @@ fn header(
                     theme::spinner(ui, 14.0);
                 }
             });
-            theme::truncated(ui, position(tr, view), 13.0, c().muted_fg, false);
+            theme::role_cut(ui, Role::Label, position(tr, view));
         });
     };
     if compact {
         title(ui);
-        theme::row(ui, 32.0, |ui| steps(ui, false));
+        layout::row(ui, 32.0, layout::GAP_S, |ui| steps(ui, false));
     } else {
         ui.horizontal_top(|ui| {
             title(ui);
@@ -1219,7 +1206,7 @@ fn step_item(
                 go_to_line(ui, view, go_to, go_to_error, asks);
             }
             if !compact {
-                theme::label(ui, tr.t("gui-documents-go-to"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-documents-go-to"));
             }
             if !rtl {
                 go_to_line(ui, view, go_to, go_to_error, asks);
@@ -1238,7 +1225,7 @@ fn step_item(
                 .segment
                 .and_then(|s| view.segments.get(usize::try_from(s).ok()?))
                 .map_or(NONE, |s| s.name.as_str());
-            theme::label(ui, name, 13.0, c().fg, true);
+            theme::role(ui, Role::Strong, name);
         }
         Step::SegmentAfter => {
             if outline_icon(ui, icons::CHEVRONS_RIGHT, false, true)
@@ -1312,42 +1299,6 @@ fn go_to_ask(tr: &crate::i18n::Tr, typed: &str, max_doc: i32) -> Result<Ask, Str
     }
 }
 
-/// A line under the header: its glyph, what it is, a detail, and its actions; answers the action
-/// clicked.
-fn strip(ui: &mut Ui, glyph: &str, label: &str, detail: &str, actions: &[&str]) -> Option<usize> {
-    egui::Frame::new()
-        .fill(c().muted)
-        .stroke(egui::Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(egui::Margin {
-            left: 12,
-            right: 8,
-            top: 6,
-            bottom: 6,
-        })
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            theme::row(ui, 32.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, glyph, 14.0, c().fg);
-                theme::label(ui, label, 13.0, c().fg, true);
-                theme::truncated(ui, detail, 13.0, c().muted_fg, false);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let mut clicked = None;
-                    for (i, action) in actions.iter().enumerate().rev() {
-                        if theme::small_button(ui, action, Variant::Outline).clicked() {
-                            clicked = Some(i);
-                        }
-                    }
-                    clicked
-                })
-                .inner
-            })
-        })
-        .inner
-}
-
 /// The posting the document came with: its term, where it is among the term's documents, and the
 /// walk to the next or previous; or the search hit, with the fields its matches are in. Answers
 /// the walk asked for.
@@ -1360,7 +1311,7 @@ fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
             Some(m) => format::counted(tr, "gui-documents-matches-in", m.fields),
             None => tr.t("gui-documents-no-matches"),
         };
-        return strip(
+        return alert::strip(
             ui,
             icons::SEARCH,
             &tr.t("gui-documents-search-hit"),
@@ -1385,7 +1336,7 @@ fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
     let (previous, next) = (tr.t("gui-action-previous"), tr.t("gui-action-next"));
     let both = [previous.as_str(), next.as_str()];
     let actions: &[&str] = if walk { &both } else { &[] };
-    strip(ui, icons::LIST, &label, &detail, actions).map(|i| i == 1)
+    alert::strip(ui, icons::LIST, &label, &detail, actions).map(|i| i == 1)
 }
 
 /// The filter the steps go through: its title, while it is built, and Clear; answers Clear.
@@ -1404,7 +1355,7 @@ fn filter_strip(ui: &mut Ui, view: &DocumentsView) -> bool {
             &[Arg::key("previous", "←"), Arg::key("next", "→")],
         )
     };
-    strip(
+    alert::strip(
         ui,
         icons::LIST_FILTER,
         &words::text(tr, &filter.title),
@@ -1425,11 +1376,18 @@ fn texts(value: &str, binary: bool) -> String {
 
 // --- The fields (DO-1) -------------------------------------------------------------------------------
 
+/// The columns of the fields table, the spacer before the value without a sort.
+const SORTS: [Option<DocumentsSort>; 6] = [
+    Some(DocumentsSort::Number),
+    Some(DocumentsSort::Name),
+    Some(DocumentsSort::Flags),
+    Some(DocumentsSort::Norm),
+    None,
+    Some(DocumentsSort::Value),
+];
+
 fn sort_column(sort: DocumentsSort) -> usize {
-    match sort {
-        DocumentsSort::Number => 0,
-        DocumentsSort::Name => 1,
-    }
+    SORTS.iter().position(|s| *s == Some(sort)).unwrap_or(0)
 }
 
 fn selected_row(view: &DocumentsView) -> Option<&DocumentsRow> {
@@ -1471,19 +1429,12 @@ fn fields_pane(
     if let Some(row) = response.activate {
         asks.push(activate_ask(view, features, row, response.double));
     }
-    if let Some(column) = response.sort {
-        let sort = if column == 0 {
-            DocumentsSort::Number
-        } else {
-            DocumentsSort::Name
-        };
+    if let Some(asked) = response.sort
+        && let Some(sort) = SORTS.get(asked.column).copied().flatten()
+    {
         asks.push(Ask::Arrange {
             sort,
-            descending: if sort == view.sort {
-                !view.descending
-            } else {
-                false
-            },
+            descending: asked.descending,
             hide_empty: view.hide_empty,
             numbers: view.numbers,
         });
@@ -1498,11 +1449,17 @@ fn fields_table(
     values: &ValueTexts,
     height: f32,
 ) -> TableResponse {
-    let window = Window {
-        list: view.session,
-        selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
-        ..Window::whole(&view.rows)
-    };
+    // The session sorts the fields, as the TUI's s does.
+    let mut rows = Windowed::new(view.session, 0, &view.rows, view.rows.len())
+        .selection(view.selected_row.and_then(|r| usize::try_from(r).ok()))
+        .sorted(
+            Some(Sort {
+                column: sort_column(view.sort),
+                descending: view.descending,
+            }),
+            None,
+        );
+    let mut answer = TableResponse::default();
     let tr = &crate::words::tr(ui.ctx());
     let titles = [
         tr.t("common-column-field"),
@@ -1511,20 +1468,20 @@ fn fields_table(
         tr.t("common-column-value"),
     ];
     let columns = [
-        Column::left("#", Width::Fixed(40.0)).sortable(),
-        Column::left(&titles[0], Width::Fixed(124.0)).sortable(),
+        Column::left("#", Width::Fixed(40.0)),
+        Column::left(&titles[0], Width::Fixed(124.0)),
         Column::left(&titles[1], Width::Fixed(78.0)),
         Column::right(&titles[2], Width::Fixed(44.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::spacer(Width::Fixed(12.0)),
         Column::left(&titles[3], Width::Fill(1.0)),
     ];
     Table::new("documents-fields", &columns)
         .height(Height::Fixed(height))
-        .sorted(Some((sort_column(view.sort), view.descending)))
         .horizontal_arrows()
         .show_copyable(
             ui,
-            &window,
+            &mut rows,
+            &mut answer,
             |ui, row: &DocumentsRow, column, _| {
                 let dim = row.empty;
                 match column {
@@ -1533,7 +1490,7 @@ fn fields_table(
                             .indexed
                             .as_ref()
                             .map_or_else(|| NONE.into(), |f| f.number.to_string());
-                        theme::label(ui, n, 12.0, c().faint_fg, false);
+                        theme::role(ui, Role::Faint, n);
                     }
                     1 => {
                         let color = if row.matched {
@@ -1558,12 +1515,12 @@ fn fields_table(
                             .field
                             .norm
                             .map_or_else(|| NONE.into(), |n| n.to_string());
-                        theme::label(ui, norm, 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, norm);
                     }
                     4 => {}
                     _ => {
                         let summary = summary(tr, &row.field, |n| values.number(n, view.numbers));
-                        theme::truncated(ui, summary, 12.0, c().muted_fg, false);
+                        theme::role_cut(ui, Role::Secondary, summary);
                     }
                 }
             },
@@ -1579,7 +1536,8 @@ fn fields_table(
                     summary(tr, &row.field, |n| values.number(n, view.numbers)),
                 ]
             },
-        )
+        );
+    answer
 }
 
 /// Below the fields: the field seek, hide empty and the number format, a row or two, and the
@@ -1588,8 +1546,7 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
     let tr = &crate::words::tr(ui.ctx());
     let mut asks = Vec::new();
     let controls = |ui: &mut Ui, asks: &mut Vec<Ask>| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::at_right(ui, layout::GAP_S, |ui| {
             let shown = format::number_title(tr, view.numbers);
             let titles: Vec<String> = NUMBERS
                 .iter()
@@ -1604,13 +1561,7 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
                     numbers: NUMBERS[chosen],
                 });
             }
-            theme::label(
-                ui,
-                tr.t("gui-documents-doc-values-as"),
-                12.0,
-                c().muted_fg,
-                false,
-            );
+            theme::role(ui, Role::Secondary, tr.t("gui-documents-doc-values-as"));
             ui.add_space(8.0);
             if theme::switch(ui, view.hide_empty)
                 .on_hover_text(
@@ -1625,17 +1576,10 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
                     numbers: view.numbers,
                 });
             }
-            theme::label(
-                ui,
-                tr.t("gui-documents-hide-empty"),
-                12.0,
-                c().muted_fg,
-                false,
-            );
+            theme::role(ui, Role::Secondary, tr.t("gui-documents-hide-empty"));
         });
     };
-    theme::row(ui, field::HEIGHT, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, field::HEIGHT, layout::GAP_S, |ui| {
         let line = TextField::new("documents-seek", seek)
             .lead(icons::SEARCH)
             .hint(&tr.t("gui-documents-seek"))
@@ -1655,15 +1599,13 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
         }
     });
     if narrow {
-        theme::row(ui, 32.0, |ui| controls(ui, &mut asks));
+        layout::row(ui, 32.0, layout::GAP_S, |ui| controls(ui, &mut asks));
     }
     let empty = view.rows.iter().filter(|r| r.empty).count();
-    theme::truncated(
+    theme::role_cut(
         ui,
+        Role::Faint,
         fields_caption(tr, view.fields, empty, view.hide_empty),
-        12.0,
-        c().faint_fg,
-        false,
     );
     asks
 }
@@ -1908,33 +1850,8 @@ fn rebuild_offered(view: &DocumentsView, features: &[Feature]) -> bool {
             .is_some_and(|f| f.index_options != IndexOptions::None || f.point_dimension_count > 0)
 }
 
-fn prop(ui: &mut Ui, label: &str, value: &str) {
-    theme::row(ui, 16.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        label_cell(ui, label);
-        theme::truncated(ui, value, 12.0, c().fg, false);
-    });
-}
-
-/// A property's label, in a column of its own.
-fn label_cell(ui: &mut Ui, label: &str) {
-    ui.allocate_ui_with_layout(
-        vec2(92.0, 16.0),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_width(92.0);
-            theme::label(ui, label, 12.0, c().muted_fg, false);
-        },
-    );
-}
-
-fn section(ui: &mut Ui, title: &str, detail: &str) {
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
-    });
-}
+/// The selected field's properties.
+const PROPS: Props = Props::new(92.0).cut();
 
 /// The selected field in full; answers what its buttons ask.
 fn details(
@@ -1994,17 +1911,17 @@ fn details(
                         &[Arg::text("format", format::number(tr, view.numbers))],
                     ));
                 }
-                section(ui, &tr.t("common-column-doc-values"), &detail);
+                details::section(ui, &tr.t("common-column-doc-values"), &detail);
                 for n in &dv.numbers {
-                    mono(ui, &values.number(*n, view.numbers));
+                    theme::mono(ui, &values.number(*n, view.numbers), c().fg);
                 }
                 for v in &dv.values {
-                    mono(ui, &texts(&v.value, v.binary));
+                    theme::mono(ui, &texts(&v.value, v.binary), c().fg);
                 }
             }
             if let Some(vector) = &row.field.vector {
                 theme::rule(ui);
-                section(
+                details::section(
                     ui,
                     &tr.t("common-column-vector"),
                     &tr.t_args(
@@ -2016,7 +1933,7 @@ fn details(
                     ),
                 );
                 for line in vector_texts(vector).chunks(4) {
-                    mono(ui, &line.join("  "));
+                    theme::mono(ui, &line.join("  "), c().fg);
                 }
             }
             if row.field.has_term_vector {
@@ -2033,31 +1950,17 @@ fn details(
             }
         });
     let scrolls = output.content_size.y > output.inner_rect.height() + 0.5;
-    crate::widgets::table::keep_the_wheel(ui, output.inner_rect, scrolls, false);
+    leia_widgets::table::keep_the_wheel(ui, output.inner_rect, scrolls, false);
     ask
-}
-
-fn mono(ui: &mut Ui, text: &str) {
-    let response = ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .monospace()
-                .size(12.0)
-                .color(c().fg),
-        )
-        .wrap(),
-    );
-    theme::copy_menu(ui, &response, text.to_owned());
 }
 
 /// The field's name, its flags in words and how it is indexed; its jump to the terms.
 fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<DetailsAsk> {
     let tr = &crate::words::tr(ui.ctx());
     let mut ask = None;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        theme::row(ui, 28.0, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    layout::vbox(ui, layout::GAP_XS, |ui| {
+        layout::row(ui, 28.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 if let Some(jump) = go_to_menu(ui, view) {
                     ask = Some(DetailsAsk::Jump(Box::new(jump)));
                 }
@@ -2092,32 +1995,25 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
                     }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    theme::truncated(ui, &row.field.name, 16.0, c().fg, true);
+                    theme::role_cut(ui, Role::PaneTitle, &row.field.name);
                 });
             });
         });
-        theme::paragraph(ui, flag_words(tr, &row.flags), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, flag_words(tr, &row.flags));
         ui.add_space(6.0);
-        theme::row(ui, 16.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            label_cell(ui, &tr.t("common-column-flags"));
-            ui.label(
-                egui::RichText::new(&row.flags)
-                    .monospace()
-                    .size(12.0)
-                    .color(c().fg),
-            );
-        });
+        Props::new(92.0)
+            .mono()
+            .row(ui, &tr.t("common-column-flags"), &row.flags);
         if let Some(indexed) = &row.indexed {
             for (label, value) in schema_props(tr, indexed) {
-                prop(ui, &label, &value);
+                PROPS.row(ui, &label, &value);
             }
         }
         let norm = row.field.norm.map_or_else(
             || NONE.to_owned(),
             |n| norm_text(tr, n, row.norm_length.as_ref()),
         );
-        prop(ui, &tr.t("common-column-norm"), &norm);
+        PROPS.row(ui, &tr.t("common-column-norm"), &norm);
     });
     ask
 }
@@ -2202,13 +2098,12 @@ fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
     };
     if let Some(error) = &matches.error {
         theme::rule(ui);
-        section(ui, &tr.t("common-column-matches"), "");
+        details::section(ui, &tr.t("common-column-matches"), "");
         let error = words::text(tr, error);
-        theme::paragraph(
+        theme::role_wrap(
             ui,
+            Role::Error,
             tr.t_args("gui-documents-cannot-find", &[Arg::text("error", error)]),
-            12.0,
-            c().red,
         );
         return;
     }
@@ -2230,7 +2125,7 @@ fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
         detail.push_str(&tr.t("gui-documents-first-only"));
     }
     theme::rule(ui);
-    section(ui, &tr.t("common-column-matches"), &detail);
+    details::section(ui, &tr.t("common-column-matches"), &detail);
 }
 
 /// The posting's term in the field: how often, its place among the term's documents, and where.
@@ -2247,7 +2142,7 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
             Arg::number("count", i64::from(hit.doc_freq)),
         ],
     ));
-    section(
+    details::section(
         ui,
         &tr.t_args(
             "gui-documents-term",
@@ -2256,8 +2151,9 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
         &detail,
     );
     match &view.positions {
-        Some(p) if p.error.is_some() => theme::paragraph(
+        Some(p) if p.error.is_some() => theme::role_wrap(
             ui,
+            Role::Error,
             tr.t_args(
                 "gui-documents-positions-failed",
                 &[Arg::text(
@@ -2265,15 +2161,13 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
                     words::opt(tr, &p.error).unwrap_or_default(),
                 )],
             ),
-            12.0,
-            c().red,
         ),
         Some(p) if p.positions.is_empty() => {
-            theme::paragraph(ui, tr.t("gui-documents-no-positions"), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, tr.t("gui-documents-no-positions"));
         }
         Some(p) => {
             let text: Vec<String> = p.positions.iter().map(position_text).collect();
-            theme::paragraph(ui, text.join(", "), 12.0, c().fg);
+            theme::role_wrap(ui, Role::Small, text.join(", "));
         }
         None => theme::spinner(ui, 13.0),
     }
@@ -2288,7 +2182,7 @@ fn stored_section(
     found: Option<&FieldMatches>,
 ) -> Option<DetailsAsk> {
     if field.stored.is_empty() {
-        section(ui, &tr.t("common-column-stored"), NONE);
+        details::section(ui, &tr.t("common-column-stored"), NONE);
         return None;
     }
     let mut ask = None;
@@ -2302,7 +2196,7 @@ fn stored_section(
         1 => format!("{count} · {}", kinds[0]),
         _ => count,
     };
-    section(ui, &tr.t("common-column-stored"), &detail);
+    details::section(ui, &tr.t("common-column-stored"), &detail);
     let can_view = features.contains(&Feature::StoredValues);
     for (i, value) in field.stored.iter().enumerate() {
         theme::card(ui, |ui| {
@@ -2329,14 +2223,14 @@ fn stored_section(
                 None => ui.add(egui::Label::new(theme::text(joined, 12.0, c().fg, false)).wrap()),
             };
             theme::copy_menu(ui, &response, text.clone());
-            theme::row(ui, 28.0, |ui| {
+            layout::row(ui, 28.0, layout::GAP_S, |ui| {
                 let note = match value.full_length {
                     Some(full) => tr.t_args("gui-documents-cut", &[Arg::size("size", full)]),
                     None if field.stored.len() > 1 => viewer::stored_type(value.type_).into(),
                     None => String::new(),
                 };
-                theme::label(ui, note, 12.0, c().faint_fg, false);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                theme::role(ui, Role::Faint, note);
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     let view = ui
                         .add_enabled_ui(can_view, |ui| {
                             theme::small_button(ui, &tr.t("common-view"), Variant::Outline)
@@ -2371,23 +2265,19 @@ fn term_vector_section(
     match vector {
         None => {
             let supported = features.contains(&Feature::TermVectors);
-            let clicked = theme::row(ui, 28.0, |ui| {
-                theme::label(ui, tr.t("common-term-vector"), 13.0, c().fg, true);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_enabled_ui(supported, |ui| {
-                        theme::small_button(ui, &tr.t("gui-documents-load"), Variant::Outline)
-                    })
-                    .inner
-                    .on_hover_text(tr.t_args("gui-documents-load-tip", &[Arg::key("key", "Enter")]))
-                    .on_disabled_hover_text(tr.t("gui-documents-no-term-vectors"))
-                    .clicked()
+            let clicked = details::section_with(ui, &tr.t("common-term-vector"), "", |ui| {
+                ui.add_enabled_ui(supported, |ui| {
+                    theme::small_button(ui, &tr.t("gui-documents-load"), Variant::Outline)
                 })
                 .inner
+                .on_hover_text(tr.t_args("gui-documents-load-tip", &[Arg::key("key", "Enter")]))
+                .on_disabled_hover_text(tr.t("gui-documents-no-term-vectors"))
+                .clicked()
             });
             clicked.then_some(DetailsAsk::Ask(Ask::OpenRow))
         }
         Some(tv) if tv.error.is_some() => {
-            section(ui, &tr.t("common-term-vector"), "");
+            details::section(ui, &tr.t("common-term-vector"), "");
             alert(
                 ui,
                 Kind::Error,
@@ -2399,7 +2289,7 @@ fn term_vector_section(
         }
         Some(tv) => {
             let detail = format::counted(tr, "common-count-terms", tv.terms.len());
-            section(ui, &tr.t("common-term-vector"), &detail);
+            details::section(ui, &tr.t("common-term-vector"), &detail);
             term_table(ui, "documents-term-vector", &tv.terms, true);
             None
         }
@@ -2408,7 +2298,12 @@ fn term_vector_section(
 
 /// Terms with their frequencies and where they occur; a static table, its rows whole.
 fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
-    let window = Window::whole(terms);
+    // By term, the order the index has them in, unless a title sorts them.
+    let mut rows = WholeRows::new(terms, |term: &TermVectorTerm, column| match column {
+        0 => SortKey::text(texts(&term.term, term.binary)),
+        1 => SortKey::int(term.freq),
+        _ => SortKey::opt_int(term.positions.first().and_then(|p| p.position)),
+    });
     let tr = &crate::words::tr(ui.ctx());
     let titles = [
         tr.t("common-column-term"),
@@ -2418,7 +2313,7 @@ fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
     let columns = [
         Column::left(&titles[0], Width::Fixed(110.0)),
         Column::right(&titles[1], Width::Fixed(44.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::spacer(Width::Fixed(12.0)),
         Column::left(&titles[2], Width::Fill(1.0)),
     ];
     Table::new(salt, &columns)
@@ -2429,20 +2324,21 @@ fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
         .static_rows()
         .show_copyable(
             ui,
-            &window,
+            &mut rows,
+            &mut (),
             |ui, term: &TermVectorTerm, column, _| match column {
                 0 => {
-                    theme::truncated(ui, texts(&term.term, term.binary), 12.0, c().fg, false);
+                    theme::role_cut(ui, Role::Small, texts(&term.term, term.binary));
                 }
                 1 => {
                     if freqs {
-                        theme::label(ui, format!("×{}", term.freq), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, format!("×{}", term.freq));
                     }
                 }
                 2 => {}
                 _ => {
                     let where_: Vec<String> = term.positions.iter().map(position_text).collect();
-                    theme::truncated(ui, where_.join(", "), 12.0, c().muted_fg, false);
+                    theme::role_cut(ui, Role::Secondary, where_.join(", "));
                 }
             },
             |term: &TermVectorTerm| {
@@ -2479,15 +2375,11 @@ fn rebuild_section(
     let rebuild: Option<&DocumentsRebuild> =
         view.rebuild.as_ref().filter(|r| r.field == row.field.name);
     let Some(rebuild) = rebuild else {
-        let clicked = theme::row(ui, 28.0, |ui| {
-            theme::label(ui, tr.t("common-rebuilt"), 13.0, c().fg, true);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = theme::small_button(ui, &tr.t("common-rebuild"), Variant::Outline)
-                    .on_hover_text(tr.t_args(what, &[Arg::key("key", "Ctrl+I")]));
-                keys::cap(&button, "I");
-                button.clicked()
-            })
-            .inner
+        let clicked = details::section_with(ui, &tr.t("common-rebuilt"), "", |ui| {
+            let button = theme::small_button(ui, &tr.t("common-rebuild"), Variant::Outline)
+                .on_hover_text(tr.t_args(what, &[Arg::key("key", "Ctrl+I")]));
+            keys::cap(&button, "I");
+            button.clicked()
         });
         return clicked.then_some(DetailsAsk::Ask(Ask::Rebuild));
     };
@@ -2513,7 +2405,7 @@ fn rebuild_section(
                 .then_some(DetailsAsk::Ask(Ask::Cancel))
         }
         DocumentsRebuildState::Failed => {
-            section(ui, &tr.t("common-rebuilt"), "");
+            details::section(ui, &tr.t("common-rebuilt"), "");
             let again = alert(
                 ui,
                 Kind::Error,
@@ -2525,32 +2417,15 @@ fn rebuild_section(
             again.map(|_| DetailsAsk::Ask(Ask::Rebuild))
         }
         DocumentsRebuildState::Done => {
-            let again = theme::row(ui, 28.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::label(ui, tr.t("common-rebuilt"), 13.0, c().fg, true);
-                theme::truncated(
-                    ui,
-                    words::text(tr, &rebuild.summary),
-                    12.0,
-                    c().muted_fg,
-                    false,
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    theme::small_button(ui, &tr.t("gui-documents-again"), Variant::Ghost).clicked()
-                })
-                .inner
+            let summary = words::text(tr, &rebuild.summary);
+            let again = details::section_with(ui, &tr.t("common-rebuilt"), &summary, |ui| {
+                theme::small_button(ui, &tr.t("gui-documents-again"), Variant::Ghost).clicked()
             });
             if let Some(tokens) = &rebuild.tokens {
                 theme::card(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    theme::label(
-                        ui,
-                        tr.t("gui-documents-position-order"),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
-                    mono(ui, tokens);
+                    theme::role(ui, Role::Secondary, tr.t("gui-documents-position-order"));
+                    theme::mono(ui, tokens, c().fg);
                 });
             }
             if let Some(result) = &rebuild.result {
@@ -2559,14 +2434,14 @@ fn rebuild_section(
                 }
                 if points && !result.points.is_empty() {
                     if terms {
-                        section(
+                        details::section(
                             ui,
                             &tr.t("common-column-points"),
                             &num(tr, result.points.len()),
                         );
                     }
                     for point in &result.points {
-                        mono(ui, &values.text(&rebuild.field, point));
+                        theme::mono(ui, &values.text(&rebuild.field, point), c().fg);
                     }
                 }
             }

@@ -33,6 +33,8 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchSortLevel;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSortTarget;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchWhyNot;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
+import io.github.mfuerstenau.leia.protocol.app.session.ListSort;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
@@ -341,6 +343,43 @@ class SearchSessionTest {
         assertThat(more.size()).isEqualTo(200);
         assertThat(more.list()).isEqualTo(list);
         assertThat(more.selected()).hasValue(99);
+    }
+
+    @Test
+    void anOrderLoadsTheHitsWholeThenSortsThemWithTheirRanks() throws RpcException {
+        SearchSession session = searched(session(Feature.all(), 2), 100, 150);
+        session.selectRow(SearchList.HITS, 3);
+
+        SearchView view = session.order(SearchList.HITS, ListColumn.RANK, true);
+        assertThat(hits(view).sort())
+                .hasValueSatisfying(sort -> assertThat(sort.sorting()).isPresent());
+        assertThat(((StartSearchParams) server.last(Methods.START_SEARCH).params()).offset())
+                .isEqualTo(100);
+
+        runSearch(6, page(100, 150, 150));
+        SearchHitList sorted = hits(session.view());
+        assertThat(sorted.sort()).hasValue(new ListSort(ListColumn.RANK, true));
+        assertThat(sorted.size()).isEqualTo(150);
+        // Hit 3 is at position 146 now: the window around it, with each hit's rank in the search.
+        assertThat(sorted.selected()).hasValue(146);
+        assertThat(sorted.hits()).extracting(Hit::docId).containsExactly(5, 4, 3, 2, 1);
+        assertThat(sorted.ranks()).containsExactly(6, 5, 4, 3, 2);
+
+        // A row the frontend selects is a position of the order shown.
+        assertThat(hits(session.selectRow(SearchList.HITS, 0)).hits())
+                .extracting(Hit::docId)
+                .contains(149);
+        assertThat(session.view().document()).hasValue(149);
+    }
+
+    @Test
+    void theRecallChecksRowsSortInTheFrontend() {
+        SearchSession session = searched(session(), 10, 10);
+
+        assertThatThrownBy(() -> session.order(SearchList.RECALL, ListColumn.DOC, false))
+                .isInstanceOf(RpcException.class);
+        assertThatThrownBy(() -> session.order(SearchList.HITS, ListColumn.TERM, false))
+                .isInstanceOf(RpcException.class);
     }
 
     @Test

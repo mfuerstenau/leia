@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Amends:** ADR 0141 §1 (a window is around the selection, or around the row a frontend scrolled to) and its alternative "a window the frontend scrolls with operations of its own", which this takes up
+- **Amended by:** ADR 0170 (a row scrolled to is a place in the order shown)
 
 ## Context
 

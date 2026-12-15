@@ -12,47 +12,51 @@ mod forms;
 
 use egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, Ui, text::LayoutJob};
 
-use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
     format::{NONE, num},
     i18n::{Arg, Tr},
-    icons, keys, marks,
+    list_sort, marks,
     methods::{
         CancelSearch, CheckSearchRecall, ExplainSearchDocument, ExplainSearchHit,
-        FilterSearchDocuments, MarkSearch, OpenSearchRow, PinSearchExplain, RestoreSearch,
-        ReverseSearchSort, ScrollSearch, SearchDocValues, SearchLike as SearchLikeOf,
-        SearchNearest, SearchTerm, SelectSearchRow, SetSearchField, SetSearchHitFields,
-        SetSearchLike, SetSearchMode, SetSearchOptions, SetSearchParser, SetSearchScoring,
-        SetSearchStoredFields, StartSearchScreen, StepSearchHit, SubmitSearch, UnpinSearchExplain,
-        ViewSearchHit,
+        FilterSearchDocuments, MarkSearch, OpenSearchRow, OrderSearch, PinSearchExplain,
+        RestoreSearch, ReverseSearchSort, ScrollSearch, SearchDocValues,
+        SearchLike as SearchLikeOf, SearchNearest, SearchTerm, SelectSearchRow, SetSearchField,
+        SetSearchHitFields, SetSearchLike, SetSearchMode, SetSearchOptions, SetSearchParser,
+        SetSearchScoring, SetSearchStoredFields, StartSearchScreen, StepSearchHit, SubmitSearch,
+        UnpinSearchExplain, ViewSearchHit,
     },
     protocol::{
         BytesValue, DocValuesNumber, Explanation, Feature, Float32, Float64, Hit, HitHighlight,
-        IndexField, KnnRecallMiss, KnnRecallTarget, OffsetSource, OpenIndexResult, QueryOperator,
-        SearchComparison, SearchDocParams, SearchDocValuesParams, SearchExplain, SearchFieldParams,
-        SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHint, SearchHintJump,
-        SearchHintKind, SearchHitFieldsParams, SearchHitList, SearchLike, SearchLikeParams,
-        SearchList, SearchMarkParams, SearchMode, SearchModeParams, SearchNearestParams,
-        SearchOptionsParams, SearchParser, SearchParserParams, SearchRecall, SearchRowParams,
-        SearchScan, SearchScoring, SearchScoringParams, SearchScrollParams, SearchStepParams,
-        SearchStoredFieldsParams, SearchSubmitParams, SearchTermParams, SearchView, SearchWhyNot,
-        SessionChanged, SessionParams, StartSearchScreenParams, StoredScanHit, StoredValue,
-        TermsRowKind,
+        IndexField, KnnRecallMiss, KnnRecallTarget, ListColumn, OffsetSource, OpenIndexResult,
+        QueryOperator, SearchComparison, SearchDocParams, SearchDocValuesParams, SearchExplain,
+        SearchFieldParams, SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHint,
+        SearchHintJump, SearchHintKind, SearchHitFieldsParams, SearchHitList, SearchLike,
+        SearchLikeParams, SearchList, SearchMarkParams, SearchMode, SearchModeParams,
+        SearchNearestParams, SearchOptionsParams, SearchOrderParams, SearchParser,
+        SearchParserParams, SearchRecall, SearchRowParams, SearchScan, SearchScoring,
+        SearchScoringParams, SearchScrollParams, SearchStepParams, SearchStoredFieldsParams,
+        SearchSubmitParams, SearchTermParams, SearchView, SearchWhyNot, SessionChanged,
+        SessionParams, StartSearchScreenParams, StoredScanHit, StoredValue, TermsRowKind,
     },
     rpc::{Call, Client},
     session::Session,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        bar::{self, Side},
-        field::{self, TextField, select},
-        jobs::{Job, job_row},
-        popover::{FormAnswer, form_row, popover_button, popover_form},
-        split, states,
-        table::{Column, Height, Table, TableResponse, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
 };
+use leia_widgets::button::{IconButton, Size, menu_item};
+use leia_widgets::details::{self, Props};
+use leia_widgets::status;
+use leia_widgets::{
+    alert::{Kind, alert},
+    bar::{self, Side},
+    field::{self, TextField, select},
+    icons, keys,
+    popover::{FormAnswer, form_row, popover_button, popover_form},
+    split, states,
+    table::{self, Column, Height, SortKey, Table, TableResponse, WholeRows, Width, Windowed},
+    theme::{self, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 use super::{HandOff, Nav, documents, terms};
 use forms::Draft;
@@ -471,6 +475,14 @@ impl SearchScreen {
                     row,
                 });
             }
+            Ask::Order(list, by, descending) => {
+                self.call::<OrderSearch>(client, |session| SearchOrderParams {
+                    session,
+                    list,
+                    by,
+                    descending,
+                });
+            }
             Ask::Open => self.call::<OpenSearchRow>(client, |session| SessionParams { session }),
             Ask::Explain => {
                 self.call::<ExplainSearchHit>(client, |session| SessionParams { session });
@@ -545,17 +557,7 @@ impl SearchScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Search.title(tr), &tr.t("gui-search-description"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-search-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-search-not-started");
             return;
         };
         self.follow(&view);
@@ -575,10 +577,9 @@ impl SearchScreen {
         let line = self.query_bar(ui, &view, &mut asks);
         self.options_bar(ui, &view, features, &mut asks);
         if let Some(error) = words::opt(tr, &view.line_error) {
-            theme::row(ui, 18.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+            layout::row(ui, 18.0, 6.0, |ui| {
                 theme::icon(ui, icons::ALERT_CIRCLE, 13.0, c().red);
-                theme::truncated(ui, &error, 12.0, c().red, false);
+                theme::role_cut(ui, Role::Error, &error);
             });
         }
         if let Some(job) = running_job(tr, &view)
@@ -628,17 +629,16 @@ impl SearchScreen {
         let compact = ui.available_width() < NARROW;
         let mut line = None;
         if compact {
-            theme::row(ui, 34.0, |ui| mode_and_field(ui, view, asks));
+            layout::row(ui, 34.0, layout::GAP_S, |ui| mode_and_field(ui, view, asks));
         }
-        theme::row(ui, field::HEIGHT, |ui| {
+        layout::row(ui, field::HEIGHT, layout::GAP_S, |ui| {
             if !compact {
                 mode_and_field(ui, view, asks);
             }
             ui.spacing_mut().item_spacing.x = 10.0;
             let search = Nav::Search.title(tr);
-            let width = ui.available_width()
-                - crate::widgets::button::Button::new(&search).width(ui)
-                - 10.0;
+            let width =
+                ui.available_width() - leia_widgets::button::Button::new(&search).width(ui) - 10.0;
             let hint = line_hint(tr, view.mode);
             let response = TextField::new("search-line", &mut self.line)
                 .hint(&hint)
@@ -656,23 +656,21 @@ impl SearchScreen {
             }
         });
         if view.mode == SearchMode::Knn {
-            theme::row(ui, 34.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                theme::label(ui, tr.t("common-feature-filter"), 12.0, c().muted_fg, false);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
+            layout::row(ui, 34.0, 10.0, |ui| {
+                theme::role(ui, Role::Secondary, tr.t("common-feature-filter"));
+                layout::at_right(ui, 10.0, |ui| {
                     let exact = theme::switch(ui, view.knn_exact);
                     keys::cap(&exact, "E");
                     if exact.clicked() {
                         let on = !view.knn_exact;
                         asks.push(Ask::Options(Box::new(move |p| p.knn_exact = on)));
                     }
-                    theme::label(ui, tr.t("gui-search-exact"), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, tr.t("gui-search-exact"));
                     let k = TextField::new("search-k", &mut self.k).width(64.0).show(ui);
                     if k.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         asks.push(Ask::Submit);
                     }
-                    theme::label(ui, "k", 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, "k");
                     let example = tr.t_args(
                         "gui-search-knn-filter",
                         &[Arg::text("example", "category:kitchen")], // not words: query syntax
@@ -865,11 +863,10 @@ impl SearchScreen {
                 });
                 if !self.explain_doc.is_empty() && doc_id.is_none() {
                     let last = (view.max_doc - 1).max(0).to_string();
-                    theme::paragraph(
+                    theme::role_wrap(
                         ui,
+                        Role::Error,
                         tr.t_args("gui-search-explain-doc-range", &[Arg::text("last", &last)]),
-                        12.0,
-                        c().red,
                     );
                 }
             },
@@ -972,6 +969,14 @@ impl SearchScreen {
     }
 }
 
+/// The regex scan's list column of each of its table's columns, which leia sorts by (ADR 0170).
+const SCAN_COLUMNS: [Option<ListColumn>; 4] = [
+    Some(ListColumn::Doc),
+    None,
+    Some(ListColumn::Field),
+    Some(ListColumn::Value),
+];
+
 /// What the screen's parts ask of the session.
 enum Ask {
     Submit,
@@ -986,6 +991,8 @@ enum Ask {
     HitFields(Vec<String>),
     Select(SearchList, i32),
     Scroll(SearchList, i32),
+    /// Sorts a list by a column, or back to its own order (ADR 0170).
+    Order(SearchList, Option<ListColumn>, bool),
     Open,
     Explain,
     /// Explains any document for the search shown (SE-10).
@@ -1045,7 +1052,7 @@ fn mode_and_field(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
     }
     let (label, fields, field) = mode_fields(tr, view);
     if let Some(field) = field {
-        theme::label(ui, label, 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Secondary, label);
         let names: Vec<&str> = fields.iter().map(String::as_str).collect();
         if let Some(i) = select(ui, "search-field", 150.0, &field, &names) {
             asks.push(Ask::Field(fields[i].clone()));
@@ -1195,7 +1202,7 @@ fn toggles(ui: &mut Ui, items: &mut bar::Items, view: &SearchView, asks: &mut Ve
     let switch = |ui: &mut Ui, items: &mut bar::Items, label: &str, on: bool| -> bool {
         items.add(ui, |ui| {
             let clicked = theme::switch(ui, on).clicked();
-            theme::label(ui, label, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, label);
             clicked
         })
     };
@@ -1254,7 +1261,7 @@ fn toggles(ui: &mut Ui, items: &mut bar::Items, view: &SearchView, asks: &mut Ve
     let titles: Vec<&str> = names.iter().map(String::as_str).collect();
     let shown = highlights_title(tr, view.highlights);
     let chosen = items.add(ui, |ui| {
-        theme::label(ui, tr.t("gui-search-highlights"), 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Secondary, tr.t("gui-search-highlights"));
         select(ui, "search-highlights", 170.0, &shown, &titles)
     });
     if let Some(i) = chosen {
@@ -1334,10 +1341,18 @@ fn list_pane(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     }
 }
 
-fn asks_of(list: SearchList, response: &TableResponse) -> Vec<Ask> {
+/// What a list's table asked for; `columns` is the list column of each of its columns, which leia
+/// sorts by, none for a list whose rows come whole and the table sorts.
+fn asks_of(list: SearchList, columns: &[Option<ListColumn>], response: &TableResponse) -> Vec<Ask> {
     let mut asks = Vec::new();
     let row = |r: usize| i32::try_from(r).unwrap_or(i32::MAX);
-    if let Some(r) = response.scroll {
+    if let Some((by, descending)) = response.sort.and_then(|s| list_sort::asked(s, columns)) {
+        asks.push(Ask::Order(list, Some(by), descending));
+    }
+    if response.stop_sorting && !columns.is_empty() {
+        asks.push(Ask::Order(list, None, false));
+    }
+    if let Some(r) = response.load {
         asks.push(Ask::Scroll(list, row(r)));
     }
     if let Some(r) = response.select {
@@ -1350,15 +1365,6 @@ fn asks_of(list: SearchList, response: &TableResponse) -> Vec<Ask> {
         asks.push(Ask::Open);
     }
     asks
-}
-
-fn caption(ui: &mut Ui, left: &str, right: &str) {
-    theme::row(ui, 18.0, |ui| {
-        theme::truncated(ui, left, 12.0, c().faint_fg, false);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::truncated(ui, right, 12.0, c().faint_fg, false);
-        });
-    });
 }
 
 fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
@@ -1417,20 +1423,36 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         Column::right("#", Width::Fixed(44.0)),
         Column::right(&titles[0], Width::Fixed(56.0)),
         Column::right(&titles[1], Width::Fixed(72.0)),
-        Column::left("", Width::Fixed(16.0)),
+        Column::spacer(Width::Fixed(16.0)),
     ];
     if sorted {
         columns.push(Column::left(&titles[2], Width::Fixed(120.0)));
     }
     columns.push(Column::left(&titles[3], Width::Fill(1.0)));
-    let window = Window {
-        list: list.list,
-        offset: usize::try_from(list.offset).unwrap_or(0),
-        rows: &list.hits,
-        size: usize::try_from(list.size).unwrap_or(0).max(list.hits.len()),
-        selected: list.selected.and_then(|s| usize::try_from(s).ok()),
-        more: list.more,
-    };
+    let mut sorts = vec![
+        Some(ListColumn::Rank),
+        Some(ListColumn::Doc),
+        Some(ListColumn::Score),
+        None,
+    ];
+    if sorted {
+        sorts.push(Some(ListColumn::SortValues));
+    }
+    sorts.push(Some(ListColumn::Matches));
+    let refused = list_sort::refusal(tr, list.sort.as_ref());
+    let mut window = list_sort::windowed(
+        Windowed::new(
+            list.list,
+            usize::try_from(list.offset).unwrap_or(0),
+            &list.hits,
+            usize::try_from(list.size).unwrap_or(0).max(list.hits.len()),
+        )
+        .selection(list.selected.and_then(|s| usize::try_from(s).ok()))
+        .more(list.more),
+        list.sort.as_ref(),
+        &sorts,
+        refused.as_deref(),
+    );
     let source = submitted.like_source;
     let pinned = view.pinned.as_ref().map(|p| p.doc_id);
     let offset = window.offset;
@@ -1440,25 +1462,31 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             .iter()
             .position(|h| std::ptr::eq(h, hit))
             .unwrap_or(0);
-        offset + at + 1
+        // Sorted, each hit's rank in the search; else its place.
+        list.ranks
+            .get(at)
+            .and_then(|r| usize::try_from(*r).ok())
+            .unwrap_or(offset + at + 1)
     };
-    let response = Table::new("search-hits", &columns)
+    let mut response = TableResponse::default();
+    Table::new("search-hits", &columns)
         .height(Height::Fixed(table_height))
         .show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, hit: &Hit, column, _| {
                 // The gap is column 3; without a sort, the matches follow it.
                 let at = column + usize::from(!sorted && column >= 4);
                 match at {
                     0 => {
-                        theme::label(ui, num(tr, rank(hit)), 12.0, c().faint_fg, false);
+                        theme::role(ui, Role::Faint, num(tr, rank(hit)));
                     }
                     1 => {
-                        theme::label(ui, num(tr, hit.doc_id), 13.0, c().fg, false);
+                        theme::role(ui, Role::Body, num(tr, hit.doc_id));
                     }
                     2 => {
-                        theme::label(ui, score_text(&hit.score), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, score_text(&hit.score));
                     }
                     3 => {
                         if pinned == Some(hit.doc_id) {
@@ -1467,7 +1495,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                         }
                     }
                     4 => {
-                        theme::truncated(ui, sort_text(hit), 12.0, c().fg, false);
+                        theme::role_cut(ui, Role::Small, sort_text(hit));
                     }
                     _ => {
                         let mine = source == Some(hit.doc_id);
@@ -1506,7 +1534,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     } else {
         tr.t("gui-search-all-fetched")
     };
-    caption(
+    table::caption_pair(
         ui,
         &tr.t_args(
             "common-search-total-in",
@@ -1517,13 +1545,23 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         ),
         &right,
     );
-    asks_of(SearchList::Hits, &response)
+    asks_of(SearchList::Hits, &sorts, &response)
 }
 
 fn float(x: &Float64) -> f64 {
     match x {
         Float64::Double(d) => *d,
         Float64::String(_) => f64::NAN,
+    }
+}
+
+/// A score as a number to sort by: NaN as such, which sorts last.
+fn score_f32(score: &Float32) -> f32 {
+    match score {
+        Float32::Float(f) => *f,
+        Float32::String(crate::protocol::Float32String::Infinity) => f32::INFINITY,
+        Float32::String(crate::protocol::Float32String::XInfinity) => f32::NEG_INFINITY,
+        Float32::String(crate::protocol::Float32String::NaN) => f32::NAN,
     }
 }
 
@@ -1664,14 +1702,20 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         states::empty_state(ui, icons::INBOX, &tr.t("gui-search-no-value"), &body, &[]);
         return Vec::new();
     }
-    let window = Window {
-        list: scan.list,
-        offset: usize::try_from(scan.offset).unwrap_or(0),
-        rows: &scan.hits,
-        size: usize::try_from(scan.size).unwrap_or(0).max(scan.hits.len()),
-        selected: scan.selected.and_then(|s| usize::try_from(s).ok()),
-        more: false,
-    };
+    let window = Windowed::new(
+        scan.list,
+        usize::try_from(scan.offset).unwrap_or(0),
+        &scan.hits,
+        usize::try_from(scan.size).unwrap_or(0).max(scan.hits.len()),
+    )
+    .selection(scan.selected.and_then(|s| usize::try_from(s).ok()));
+    let refused = list_sort::refusal(tr, scan.sort.as_ref());
+    let mut window = list_sort::windowed(
+        window,
+        scan.sort.as_ref(),
+        &SCAN_COLUMNS,
+        refused.as_deref(),
+    );
     let titles = [
         tr.t("common-column-doc"),
         tr.t("common-column-field"),
@@ -1679,15 +1723,17 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     ];
     let columns = [
         Column::right(&titles[0], Width::Fixed(56.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::spacer(Width::Fixed(12.0)),
         Column::left(&titles[1], Width::Fixed(110.0)),
         Column::left(&titles[2], Width::Fill(1.0)),
     ];
-    let response = Table::new("search-scan", &columns)
+    let mut response = TableResponse::default();
+    Table::new("search-scan", &columns)
         .height(Height::Fixed(height - CAPTION))
         .show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, hit: &StoredScanHit, column, _| match column {
                 0 => {
                     let color = if hit.deleted { c().red } else { c().fg };
@@ -1700,7 +1746,7 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                     } else {
                         hit.field.clone()
                     };
-                    theme::truncated(ui, name, 12.0, c().muted_fg, false);
+                    theme::role_cut(ui, Role::Secondary, name);
                 }
                 _ => {
                     let len = usize::try_from(hit.length).ok();
@@ -1740,8 +1786,8 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         None if scan.running => String::new(),
         None => tr.t("common-search-stopped"),
     };
-    caption(ui, &left, &right);
-    asks_of(SearchList::Scan, &response)
+    table::caption_pair(ui, &left, &right);
+    asks_of(SearchList::Scan, &SCAN_COLUMNS, &response)
 }
 
 /// A recall check of a sample: its targets, worst first; of the line's target: the documents it
@@ -1789,12 +1835,16 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         return Vec::new();
     }
     let selected = usize::try_from(recall.selected).ok();
-    let response = if sampled(recall) {
+    let mut response = TableResponse::default();
+    if sampled(recall) {
         let targets = recall.result.as_ref().map_or(&[][..], |r| &r.worst[..]);
-        let window = Window {
-            selected,
-            ..Window::whole(targets)
-        };
+        // Worst first, as the check found them, unless a title sorts them.
+        let mut rows = WholeRows::new(targets, |target: &KnnRecallTarget, column| match column {
+            0 => SortKey::opt_int(target.doc_id),
+            1 => SortKey::float(float(&target.recall)),
+            _ => SortKey::int(target.missed.len()),
+        })
+        .selection(selected);
         let titles = [
             tr.t("gui-search-column-target"),
             tr.t("common-column-recall"),
@@ -1803,28 +1853,23 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         let columns = [
             Column::right(&titles[0], Width::Fixed(72.0)),
             Column::right(&titles[1], Width::Fixed(72.0)),
-            Column::left("", Width::Fixed(12.0)),
+            Column::spacer(Width::Fixed(12.0)),
             Column::left(&titles[2], Width::Fill(1.0)),
         ];
         Table::new("search-recall", &columns)
             .height(Height::Fixed(height - CAPTION))
             .show(
                 ui,
-                &window,
+                &mut rows,
+                &mut response,
                 |ui, target: &KnnRecallTarget, column, _| match column {
                     0 => {
                         let doc = target.doc_id.map_or_else(|| NONE.into(), |n| num(tr, n));
-                        theme::label(ui, doc, 13.0, c().fg, false);
+                        theme::role(ui, Role::Body, doc);
                     }
                     2 => {}
                     1 => {
-                        theme::label(
-                            ui,
-                            format!("{:.2}", float(&target.recall)),
-                            12.0,
-                            c().muted_fg,
-                            false,
-                        );
+                        theme::role(ui, Role::Secondary, format!("{:.2}", float(&target.recall)));
                     }
                     _ => {
                         let text = if target.missed.is_empty() {
@@ -1845,15 +1890,21 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         };
-                        theme::truncated(ui, text, 12.0, c().muted_fg, false);
+                        theme::role_cut(ui, Role::Secondary, text);
                     }
                 },
-            )
+            );
     } else {
-        let window = Window {
-            selected,
-            ..Window::whole(missed(recall))
-        };
+        // By rank, unless a title sorts them.
+        let mut rows = WholeRows::new(
+            missed(recall),
+            |miss: &KnnRecallMiss, column| match column {
+                0 => SortKey::int(miss.rank),
+                1 => SortKey::int(miss.doc_id),
+                _ => SortKey::float(f64::from(score_f32(&miss.score))),
+            },
+        )
+        .selection(selected);
         let titles = [
             tr.t("common-column-rank"),
             tr.t("common-column-doc"),
@@ -1862,54 +1913,38 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         let columns = [
             Column::right(&titles[0], Width::Fixed(60.0)),
             Column::right(&titles[1], Width::Fixed(72.0)),
-            Column::left("", Width::Fixed(12.0)),
+            Column::spacer(Width::Fixed(12.0)),
             Column::left(&titles[2], Width::Fill(1.0)),
         ];
         Table::new("search-recall", &columns)
             .height(Height::Fixed(height - CAPTION))
-            .show(ui, &window, |ui, miss: &KnnRecallMiss, column, _| {
-                match column {
-                    0 => theme::label(ui, format!("#{}", miss.rank), 12.0, c().muted_fg, false),
-                    1 => theme::label(ui, num(tr, miss.doc_id), 13.0, c().fg, false),
-                    2 => return,
-                    _ => theme::label(ui, score_text(&miss.score), 12.0, c().muted_fg, false),
-                };
-            })
-    };
+            .show(
+                ui,
+                &mut rows,
+                &mut response,
+                |ui, miss: &KnnRecallMiss, column, _| {
+                    match column {
+                        0 => theme::role(ui, Role::Secondary, format!("#{}", miss.rank)),
+                        1 => theme::role(ui, Role::Body, num(tr, miss.doc_id)),
+                        2 => return,
+                        _ => theme::role(ui, Role::Secondary, score_text(&miss.score)),
+                    };
+                },
+            );
+    }
     let key = if sampled(recall) {
         "gui-search-recall-worst"
     } else {
         "gui-search-recall-missed"
     };
-    caption(ui, &tr.t_args(key, &[Arg::key("key", "Enter")]), "");
-    asks_of(SearchList::Recall, &response)
+    table::caption_pair(ui, &tr.t_args(key, &[Arg::key("key", "Enter")]), "");
+    asks_of(SearchList::Recall, &[], &response)
 }
 
 // --- The details ------------------------------------------------------------------------------------
 
-fn section(ui: &mut Ui, title: &str, detail: &str) {
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
-    });
-}
-
-fn prop(ui: &mut Ui, label: &str, value: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui_with_layout(
-            egui::vec2(84.0, 16.0),
-            Layout::left_to_right(Align::Min),
-            |ui| {
-                ui.set_width(84.0);
-                theme::label(ui, label, 12.0, c().muted_fg, false);
-            },
-        );
-        let response = ui.add(egui::Label::new(theme::text(value, 12.0, c().fg, false)).wrap());
-        theme::copy_menu(ui, &response, value.to_owned());
-    });
-}
+/// A hit's or an explanation's properties, wrapped.
+const PROPS: Props = Props::new(84.0).wrap().top();
 
 /// A document's id as Explain doc… takes it: digits, below `max_doc`.
 fn parse_doc_id(text: &str, max_doc: i32) -> Option<i32> {
@@ -1940,7 +1975,7 @@ fn asked_details(
 ) {
     let tr = &crate::words::tr(ui.ctx());
     let doc = explain.doc_id.to_string();
-    section(
+    details::section(
         ui,
         &tr.t_args("gui-search-explain-doc-head", &[Arg::text("doc", &doc)]),
         "",
@@ -1954,7 +1989,7 @@ fn asked_details(
             None if explanation.match_ => tr.t("common-search-explain-beyond"),
             None => tr.t("common-search-explain-no-match"),
         };
-        theme::paragraph(ui, outcome, 13.0, c().fg);
+        theme::role_wrap(ui, Role::Body, outcome);
     }
     theme::rule(ui);
     explained(ui, view, features, explain, folds, asks);
@@ -1994,10 +2029,9 @@ fn explanation_section(
         .as_ref()
         .filter(|e| explain.error.is_none() && !e.details.is_empty());
     let Some(explanation) = foldable else {
-        theme::row(ui, Size::Compact.height(), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("gui-search-explanation"), 13.0, c().fg, true);
-            theme::truncated(ui, &detail, 12.0, c().muted_fg, false);
+        layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("gui-search-explanation"));
+            theme::role_cut(ui, Role::Secondary, &detail);
             if let Some(pinned) = pin {
                 theme::trailing(ui, egui::Id::unique("search-explanation-pin"), |ui| {
                     pin_button(ui, pinned, asks);
@@ -2006,10 +2040,9 @@ fn explanation_section(
         });
         return explanation_body(ui, explain, folds);
     };
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, tr.t("gui-search-explanation"), 13.0, c().fg, true);
-        theme::truncated(ui, &detail, 12.0, c().muted_fg, false);
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-search-explanation"));
+        theme::role_cut(ui, Role::Secondary, &detail);
         theme::trailing(ui, egui::Id::unique("search-explanation-folds"), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             if let Some(pinned) = pin {
@@ -2038,19 +2071,12 @@ fn explanation_section(
 fn explanation_body(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
     let tr = &crate::words::tr(ui.ctx());
     match (&explain.error, &explain.explanation) {
-        (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
+        (Some(error), _) => {
+            theme::role_wrap(ui, Role::Error, words::text(tr, error));
+        }
         (None, Some(explanation)) => explanation_tree(ui, explanation, folds),
         (None, None) => {
-            theme::row(ui, 20.0, |ui| {
-                theme::spinner(ui, 13.0);
-                theme::label(
-                    ui,
-                    tr.t("common-search-explaining"),
-                    12.0,
-                    c().muted_fg,
-                    false,
-                );
-            });
+            status::busy_hint(ui, &tr.t("common-search-explaining"));
         }
     }
 }
@@ -2125,12 +2151,11 @@ fn explained(
                     .is_some_and(|p| p.doc_id == explain.doc_id)
             });
             if pin == Some(true) {
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Secondary,
                     crate::words::tr(ui.ctx())
                         .t_args("gui-search-pinned-hint", &[Arg::key("key", "Ctrl+X")]),
-                    12.0,
-                    c().muted_fg,
                 );
             }
             folds.shown.depth = None;
@@ -2143,9 +2168,8 @@ fn explained(
 /// while it runs with Cancel, or that it found nothing; its error.
 fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("common-search-why"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("common-search-why"));
         for hint in &why.hints {
             why_hint(ui, tr, features, hint, doc, asks);
         }
@@ -2160,10 +2184,9 @@ fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks
                 ),
                 None => tr.t("common-search-why-looking"),
             };
-            theme::row(ui, Size::Small.height(), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::row(ui, Size::Small.height(), layout::GAP_S, |ui| {
                 theme::spinner(ui, 13.0);
-                theme::truncated(ui, &doing, 12.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Secondary, &doing);
                 theme::trailing(ui, egui::Id::unique("search-why-cancel"), |ui| {
                     if theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Ghost).clicked()
                     {
@@ -2172,10 +2195,10 @@ fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks
                 });
             });
         } else if why.hints.is_empty() && why.error.is_none() {
-            theme::paragraph(ui, tr.t("common-search-why-none"), 12.0, c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, tr.t("common-search-why-none"));
         }
         if let Some(error) = &why.error {
-            theme::paragraph(ui, words::text(tr, error), 12.0, c().red);
+            theme::role_wrap(ui, Role::Error, words::text(tr, error));
         }
     });
 }
@@ -2218,8 +2241,7 @@ fn why_hint(
         _ => None,
     };
     let checked = hint.kind != SearchHintKind::NotChecked;
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::hbox_top(ui, layout::GAP_S, |ui| {
         if checked {
             theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
         } else {
@@ -2231,7 +2253,7 @@ fn why_hint(
         let width = (ui.available_width() - room).max(80.0);
         ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
             ui.set_width(width);
-            theme::paragraph(ui, words::text(tr, &hint.message), 12.0, c().fg);
+            theme::role_wrap(ui, Role::Small, words::text(tr, &hint.message));
         });
         if let Some((glyph, label, tip, ask)) = link
             && link_button(glyph, &label)
@@ -2245,8 +2267,8 @@ fn why_hint(
 }
 
 /// A hint's link: a small ghost button with its icon.
-fn link_button<'a>(glyph: &'a str, label: &'a str) -> crate::widgets::button::Button<'a> {
-    crate::widgets::button::Button::new(label)
+fn link_button<'a>(glyph: &'a str, label: &'a str) -> leia_widgets::button::Button<'a> {
+    leia_widgets::button::Button::new(label)
         .variant(Variant::Ghost)
         .size(Size::Small)
         .lead(glyph)
@@ -2255,11 +2277,11 @@ fn link_button<'a>(glyph: &'a str, label: &'a str) -> crate::widgets::button::Bu
 /// A hit not explained yet while another is pinned: which one, and Unpin.
 fn pinned_strip(ui: &mut Ui, pinned: &SearchExplain, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
         theme::icon(ui, icons::PIN, 13.0, c().muted_fg);
-        theme::truncated(
+        theme::role_cut(
             ui,
+            Role::Secondary,
             tr.t_args(
                 "gui-search-pinned-strip",
                 &[
@@ -2267,9 +2289,6 @@ fn pinned_strip(ui: &mut Ui, pinned: &SearchExplain, asks: &mut Vec<Ask>) {
                     Arg::key("key", "Ctrl+X"),
                 ],
             ),
-            12.0,
-            c().muted_fg,
-            false,
         );
         theme::trailing(ui, egui::Id::unique("search-pinned-strip"), |ui| {
             pin_button(ui, true, asks);
@@ -2294,21 +2313,17 @@ fn compare_section(
     let tr = &crate::words::tr(ui.ctx());
     let pinned_doc = comparison.pinned_doc.to_string();
     let shown_doc = comparison.shown_doc.to_string();
-    theme::row(ui, Size::Compact.height(), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(
+    layout::row(ui, Size::Compact.height(), layout::GAP_S, |ui| {
+        theme::role(
             ui,
+            Role::Strong,
             tr.t_args("gui-search-compare-title", &[Arg::text("doc", &pinned_doc)]),
-            13.0,
-            c().fg,
-            true,
         );
         theme::trailing(ui, egui::Id::unique("search-compare-pin"), |ui| {
             pin_button(ui, true, asks);
         });
     });
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 28.0;
+    layout::hbox(ui, 28.0, |ui| {
         for (label, value) in [
             (
                 tr.t_args("gui-search-compare-doc", &[Arg::text("doc", &pinned_doc)]),
@@ -2320,9 +2335,8 @@ fn compare_section(
             ),
             ("Δ".to_owned(), &comparison.difference), // not words: the difference's sign
         ] {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, label, 12.0, c().muted_fg, false);
+            layout::vbox(ui, 2.0, |ui| {
+                theme::role(ui, Role::Secondary, label);
                 theme::label(ui, value, 15.0, c().fg, true);
             });
         }
@@ -2330,8 +2344,7 @@ fn compare_section(
     clause_table(ui, tr, comparison, &pinned_doc, &shown_doc);
     let tree = |ui: &mut Ui, title: String, explain: &SearchExplain, folds: &mut Folds| {
         folds.depth = Some(1);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 5.0;
+        layout::vbox(ui, 5.0, |ui| {
             theme::label(ui, title, 12.0, c().muted_fg, true);
             if let Some(explanation) = &explain.explanation {
                 explanation_tree(ui, explanation, folds);
@@ -2345,8 +2358,7 @@ fn compare_section(
     let shown_title = tr.t_args("gui-search-compare-shown", &[Arg::text("doc", &shown_doc)]);
     if ui.available_width() >= TREES_SIDE_BY_SIDE {
         let column = (ui.available_width() - 33.0) / 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
+        layout::hbox_top(ui, layout::GAP_L, |ui| {
             ui.allocate_ui_with_layout(
                 egui::vec2(column, 0.0),
                 Layout::top_down(Align::Min),
@@ -2408,16 +2420,26 @@ fn clause_table(
         Column::right(&titles[3], Width::Fixed(84.0)),
     ];
     let rows = clause_rows(comparison);
+    // The values are the view's words; their numbers sort as numbers.
+    let mut sorted = WholeRows::new(&rows, |row: &[(String, bool); 4], column| {
+        let (text, missing) = &row[column];
+        match text.trim_start_matches('+').parse::<f64>() {
+            _ if *missing => SortKey::None,
+            Ok(n) if column > 0 => SortKey::float(n),
+            _ => SortKey::text(text.as_str()),
+        }
+    });
     Table::new("search-compare-clauses", &columns)
         .height(Height::Auto)
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(&rows),
+            &mut sorted,
+            &mut (),
             |ui, row: &[(String, bool); 4], column, _| {
                 let (text, missing) = &row[column];
                 if column == 0 {
-                    theme::truncated(ui, text, 12.0, c().fg, false);
+                    theme::role_cut(ui, Role::Small, text);
                 } else if *missing {
                     theme::label(ui, text, 12.0, c().amber, true);
                 } else {
@@ -2474,8 +2496,8 @@ fn hit_details(
     let tr = &crate::words::tr(ui.ctx());
     let Some((list, hit)) = selected_hit(view) else {
         if view.submitted.is_none() {
-            section(ui, &mode_title(tr, view.mode), "");
-            theme::paragraph(ui, mode_help(tr, view.mode), 12.0, c().muted_fg);
+            details::section(ui, &mode_title(tr, view.mode), "");
+            theme::role_wrap(ui, Role::Secondary, mode_help(tr, view.mode));
             settings_props(ui, view);
         }
         return;
@@ -2490,8 +2512,7 @@ fn hit_details(
         ],
     );
     head(ui, view, features, hit.doc_id, &words, open_go_to, asks);
-    theme::row(ui, 32.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    layout::row(ui, 32.0, 6.0, |ui| {
         let can_view = features.contains(&Feature::Highlight) && !hit.highlights.is_empty();
         let viewing = ui
             .add_enabled_ui(can_view, |ui| {
@@ -2525,19 +2546,18 @@ fn hit_details(
     }
     if !hit.highlights.is_empty() {
         theme::rule(ui);
-        section(
+        details::section(
             ui,
             &tr.t("gui-search-highlights"),
             &highlights_title(tr, view.highlights),
         );
         for highlight in &hit.highlights {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                theme::row(ui, 18.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::label(ui, &highlight.field, 13.0, c().fg, true);
-                    theme::truncated(
+            layout::vbox(ui, layout::GAP_XS, |ui| {
+                layout::row(ui, 18.0, layout::GAP_S, |ui| {
+                    theme::role(ui, Role::Strong, &highlight.field);
+                    theme::role_cut(
                         ui,
+                        Role::Secondary,
                         tr.t_args(
                             "common-search-offsets-from",
                             &[Arg::text(
@@ -2545,21 +2565,11 @@ fn hit_details(
                                 offset_source(tr, highlight.offset_source),
                             )],
                         ),
-                        12.0,
-                        c().muted_fg,
-                        false,
                     );
                 });
                 for passage in &highlight.passages {
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        theme::label(
-                            ui,
-                            format!("[{}]", passage.value_index),
-                            12.0,
-                            c().faint_fg,
-                            false,
-                        );
+                    layout::hbox_top(ui, layout::GAP_S, |ui| {
+                        theme::role(ui, Role::Faint, format!("[{}]", passage.value_index));
                         let start = usize::try_from(passage.snippet.start).unwrap_or(0);
                         let text = one_line(&passage.snippet.text);
                         let ranges = marks::ranges(&passage.spans, start, text.len());
@@ -2597,14 +2607,14 @@ fn hit_details(
         }
     } else if !hit.fields.is_empty() {
         theme::rule(ui);
-        section(
+        details::section(
             ui,
             &tr.t("common-column-stored"),
             &words::opt(tr, &view.settings.hit_fields_text).unwrap_or_default(),
         );
         for field in &hit.fields {
             let values: Vec<String> = field.values.iter().map(stored_text).collect();
-            prop(
+            PROPS.row(
                 ui,
                 &field.name,
                 &documents::first_chars(&values.join(", "), 300),
@@ -2612,9 +2622,9 @@ fn hit_details(
         }
     }
     theme::rule(ui);
-    section(ui, &tr.t("common-search-query"), "");
-    prop(ui, &tr.t("common-search-parsed"), &list.query);
-    prop(ui, &tr.t("common-search-rewritten"), &list.rewritten_query);
+    details::section(ui, &tr.t("common-search-query"), "");
+    PROPS.row(ui, &tr.t("common-search-parsed"), &list.query);
+    PROPS.row(ui, &tr.t("common-search-rewritten"), &list.rewritten_query);
     settings_props(ui, view);
     if !list.like_terms.is_empty() {
         theme::rule(ui);
@@ -2625,8 +2635,18 @@ fn hit_details(
             ),
             None => tr.t("gui-search-of-text"),
         };
-        section(ui, &tr.t("common-column-terms"), &detail);
-        let window = Window::whole(&list.like_terms[..]);
+        details::section(ui, &tr.t("common-column-terms"), &detail);
+        // By score, as More Like This chose them, unless a title sorts them.
+        let mut rows = WholeRows::new(
+            &list.like_terms[..],
+            |term: &crate::protocol::LikeTerm, column| match column {
+                0 => SortKey::text(term.term.as_str()),
+                1 => SortKey::text(term.field.as_str()),
+                2 => SortKey::int(term.tf),
+                3 => SortKey::int(term.doc_freq),
+                _ => SortKey::float(f64::from(score_f32(&term.score))),
+            },
+        );
         let titles = [
             tr.t("common-column-term"),
             tr.t("common-column-field"),
@@ -2643,14 +2663,15 @@ fn hit_details(
             .static_rows()
             .show(
                 ui,
-                &window,
+                &mut rows,
+                &mut (),
                 |ui, term: &crate::protocol::LikeTerm, column, _| {
                     match column {
-                        0 => theme::truncated(ui, &term.term, 12.0, c().fg, false),
-                        1 => theme::truncated(ui, &term.field, 12.0, c().muted_fg, false),
-                        2 => theme::label(ui, term.tf.to_string(), 12.0, c().muted_fg, false),
-                        3 => theme::label(ui, num(tr, term.doc_freq), 12.0, c().muted_fg, false),
-                        _ => theme::label(ui, score_text(&term.score), 12.0, c().muted_fg, false),
+                        0 => theme::role_cut(ui, Role::Small, &term.term),
+                        1 => theme::role_cut(ui, Role::Secondary, &term.field),
+                        2 => theme::role(ui, Role::Secondary, term.tf.to_string()),
+                        3 => theme::role(ui, Role::Secondary, num(tr, term.doc_freq)),
+                        _ => theme::role(ui, Role::Secondary, score_text(&term.score)),
                     };
                 },
             );
@@ -2662,41 +2683,43 @@ fn settings_props(ui: &mut Ui, view: &SearchView) {
     let tr = &crate::words::tr(ui.ctx());
     let s = &view.settings;
     if let Some(text) = words::opt(tr, &s.similarity_text) {
-        prop(ui, &tr.t("common-search-similarity"), &text);
+        PROPS.row(ui, &tr.t("common-search-similarity"), &text);
     }
     if !s.sort_text.is_empty() {
-        prop(
+        PROPS.row(
             ui,
             &tr.t("gui-search-sort"),
             &words::join(tr, &s.sort_text, " · "),
         );
     }
     if let Some(text) = words::opt(tr, &s.hit_fields_text) {
-        prop(ui, &tr.t("common-column-fields"), &text);
+        PROPS.row(ui, &tr.t("common-column-fields"), &text);
     }
     if !s.analyzer.is_empty() && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues) {
-        prop(
+        PROPS.row(
             ui,
             &tr.t("common-analyzer"),
             &words::join(tr, &s.analyzer, " · "),
         );
     }
     match view.mode {
-        SearchMode::Like | SearchMode::LikeText => prop(
-            ui,
-            &tr.t("common-search-like"),
-            &words::join(tr, &s.like_limits, " · "),
-        ),
+        SearchMode::Like | SearchMode::LikeText => {
+            PROPS.row(
+                ui,
+                &tr.t("common-search-like"),
+                &words::join(tr, &s.like_limits, " · "),
+            );
+        }
         SearchMode::Classic | SearchMode::Standard | SearchMode::Knn => {
             if !s.parser_changed.is_empty() {
-                prop(
+                PROPS.row(
                     ui,
                     &tr.t("common-search-options"),
                     &words::join(tr, &s.parser_changed, " · "),
                 );
             }
             if view.mode == SearchMode::Standard {
-                prop(
+                PROPS.row(
                     ui,
                     &tr.t("common-column-points"),
                     &words::join(tr, &s.points, " · "),
@@ -2719,11 +2742,9 @@ fn head(
     asks: &mut Vec<Ask>,
 ) {
     let tr = &crate::words::tr(ui.ctx());
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        theme::row(ui, 32.0, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
+        layout::row(ui, 32.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, 6.0, |ui| {
                 let go = theme::small_button(ui, &tr.t("common-go-to"), Variant::Ghost);
                 keys::cap(&go, "J");
                 go_to_menu(ui, view, features, doc_id, &go, open_go_to, asks);
@@ -2739,20 +2760,18 @@ fn head(
                     asks.push(Ask::Open);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    theme::truncated(
+                    theme::role_cut(
                         ui,
+                        Role::PaneTitle,
                         tr.t_args(
                             "gui-terms-document-at",
                             &[Arg::number("doc", i64::from(doc_id))],
                         ),
-                        16.0,
-                        c().fg,
-                        true,
                     );
                 });
             });
         });
-        theme::truncated(ui, words, 12.0, c().muted_fg, false);
+        theme::role_cut(ui, Role::Secondary, words);
     });
 }
 
@@ -3020,8 +3039,8 @@ fn explanation_tree(ui: &mut Ui, explanation: &Explanation, folds: &mut Folds) {
 fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
     let Some(scan) = &view.scan else {
-        section(ui, &mode_title(tr, view.mode), "");
-        theme::paragraph(ui, mode_help(tr, view.mode), 12.0, c().muted_fg);
+        details::section(ui, &mode_title(tr, view.mode), "");
+        theme::role_wrap(ui, Role::Secondary, mode_help(tr, view.mode));
         return;
     };
     if let Some(hit) = selected_scan_hit(scan) {
@@ -3048,7 +3067,7 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
             asks.push(Ask::View);
         }
         theme::rule(ui);
-        section(ui, &tr.t("gui-search-match"), "");
+        details::section(ui, &tr.t("gui-search-match"), "");
         let start = usize::try_from(hit.snippet.start).unwrap_or(0);
         let text = one_line(&hit.snippet.text);
         let ranges = marks::ranges(&hit.spans, start, text.len());
@@ -3057,14 +3076,14 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
         ui.add(egui::Label::new(job).wrap().selectable(false));
     }
     theme::rule(ui);
-    section(ui, &tr.t("common-search-scan"), &scan.params.pattern);
-    prop(
+    details::section(ui, &tr.t("common-search-scan"), &scan.params.pattern);
+    PROPS.row(
         ui,
         &tr.t("gui-search-read"),
         &crate::format::counted(tr, "gui-count-documents", scan.scanned_docs),
     );
     if let Some(result) = &scan.result {
-        prop(
+        PROPS.row(
             ui,
             &tr.t("gui-search-matched"),
             &format!(
@@ -3073,20 +3092,20 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
                 crate::format::counted(tr, "common-count-values", result.matched_values)
             ),
         );
-        prop(
+        PROPS.row(
             ui,
             &tr.t("gui-search-took"),
             &tr.t_args("gui-search-ms", &[Arg::number("ms", result.took_millis)]),
         );
         if result.timed_out_values > 0 {
-            prop(
+            PROPS.row(
                 ui,
                 &tr.t("gui-search-timed-out"),
                 &crate::format::counted(tr, "gui-search-too-slow", result.timed_out_values),
             );
         }
     }
-    prop(
+    PROPS.row(
         ui,
         &tr.t("common-column-fields"),
         &words::opt(tr, &view.settings.hit_fields_text).unwrap_or_else(|| tr.t("gui-search-all")),
@@ -3112,33 +3131,29 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
         }
         None => tr.t_args("gui-search-recall-line", &args),
     };
-    section(ui, &tr.t("gui-search-recall-check"), &what);
+    details::section(ui, &tr.t("gui-search-recall-check"), &what);
     if recall.running {
-        theme::row(ui, 20.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::spinner(ui, 13.0);
-            let done = match recall.params.sample {
-                Some(n) => tr.t_args(
-                    "gui-search-targets-of",
-                    &[
-                        Arg::number("done", recall.checked),
-                        Arg::number("count", i64::from(n)),
-                    ],
-                ),
-                None => tr.t("common-search-checking"),
-            };
-            theme::label(ui, done, 12.0, c().muted_fg, false);
-        });
+        let done = match recall.params.sample {
+            Some(n) => tr.t_args(
+                "gui-search-targets-of",
+                &[
+                    Arg::number("done", recall.checked),
+                    Arg::number("count", i64::from(n)),
+                ],
+            ),
+            None => tr.t("common-search-checking"),
+        };
+        status::busy_hint(ui, &done);
         return;
     }
     let Some(result) = &recall.result else {
-        theme::paragraph(ui, tr.t("gui-search-recall-stopped"), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-search-recall-stopped"));
         return;
     };
     let mean = float(&result.mean_recall);
     let min = float(&result.min_recall);
     if sampled(recall) {
-        prop(
+        PROPS.row(
             ui,
             &tr.t("common-column-recall"),
             &tr.t_args(
@@ -3149,7 +3164,7 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
                 ],
             ),
         );
-        prop(
+        PROPS.row(
             ui,
             &tr.t("common-search-perfect"),
             &tr.t_args(
@@ -3162,14 +3177,14 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
         );
     } else {
         let words = crate::format::counted(tr, "gui-search-missed", missed(recall).len());
-        prop(
+        PROPS.row(
             ui,
             &tr.t("common-column-recall"),
             &format!("{mean:.3} · {words}"),
         );
     }
     if let (Some(mean), Some(max)) = (&result.mean_score_drift, &result.max_score_drift) {
-        prop(
+        PROPS.row(
             ui,
             &tr.t("gui-search-drift"),
             &tr.t_args(
@@ -3181,7 +3196,7 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
             ),
         );
     }
-    theme::paragraph(ui, tr.t("gui-search-recall-note"), 12.0, c().muted_fg);
+    theme::role_wrap(ui, Role::Secondary, tr.t("gui-search-recall-note"));
 }
 
 #[cfg(test)]

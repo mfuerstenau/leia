@@ -168,6 +168,9 @@ final class DocumentsPlay {
                             switch (arrange.sort()) {
                                 case NUMBER -> DocumentsModel.SortKey.NUMBER;
                                 case NAME -> DocumentsModel.SortKey.NAME;
+                                case FLAGS -> DocumentsModel.SortKey.FLAGS;
+                                case NORM -> DocumentsModel.SortKey.NORM;
+                                case VALUE -> DocumentsModel.SortKey.VALUE;
                             },
                             arrange.descending(),
                             arrange.hideEmpty(),

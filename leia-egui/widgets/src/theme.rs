@@ -8,8 +8,8 @@ use std::sync::{
 };
 
 use egui::{
-    Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout,
-    Margin, Rect, Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Rect,
+    Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
 };
 
 /// The colours of a theme. The names are shadcn/ui's tokens.
@@ -225,16 +225,6 @@ impl Theme {
         Theme::NordAurora,
         Theme::Acronym,
     ];
-
-    pub fn name(self, tr: &crate::i18n::Tr) -> String {
-        tr.t(match self {
-            Theme::ZincDark => "gui-theme-zinc-dark",
-            Theme::ZincLight => "gui-theme-zinc-light",
-            Theme::Nord => "gui-theme-nord",
-            Theme::NordAurora => "gui-theme-nord-aurora",
-            Theme::Acronym => "gui-theme-acronym",
-        })
-    }
 
     /// Its name in the settings and on the command line.
     pub fn slug(self) -> &'static str {
@@ -569,8 +559,8 @@ pub fn copy_menu(ui: &Ui, response: &Response, s: String) {
         return;
     }
     response.context_menu(|ui| {
-        let copy = crate::words::tr(ui.ctx()).t("gui-action-copy");
-        if crate::widgets::button::menu_item(ui, &copy).clicked() {
+        let copy = crate::words::text(ui.ctx(), crate::words::Text::Copy);
+        if crate::button::menu_item(ui, &copy).clicked() {
             ui.ctx().copy_text(s);
             ui.close();
         }
@@ -587,16 +577,14 @@ pub enum Variant {
 
 /// A regular button, 36 px high (`widgets::button`).
 pub fn button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    crate::widgets::button::Button::new(label)
-        .variant(variant)
-        .show(ui)
+    crate::button::Button::new(label).variant(variant).show(ui)
 }
 
 /// A small button, 32 px high (`widgets::button`).
 pub fn small_button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    crate::widgets::button::Button::new(label)
+    crate::button::Button::new(label)
         .variant(variant)
-        .size(crate::widgets::button::Size::Small)
+        .size(crate::button::Size::Small)
         .show(ui)
 }
 
@@ -740,7 +728,7 @@ pub fn switch(ui: &mut Ui, on: bool) -> Response {
 
 /// A segmented control, as high as a field (`widgets::button::Segmented`).
 pub fn segmented(ui: &mut Ui, options: &[&str], active: usize) -> Option<usize> {
-    crate::widgets::button::Segmented::new(options, active).show(ui)
+    crate::button::Segmented::new(options, active).show(ui)
 }
 
 /// A card: a bordered panel, slightly lifted from the background.
@@ -753,6 +741,34 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 20.0;
+            add(ui)
+        })
+        .inner
+}
+
+/// The margins of an [`inset`] and a [`tile`]: 14 at the sides, 12 above and below.
+pub const BOX_MARGIN: Margin = Margin::symmetric(14, 12);
+
+/// An inset: the page's background, bordered, the width whole, for what is read in it, such as
+/// a value, a plan or a report.
+pub fn inset<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    boxed(ui, c().bg, c().border, add)
+}
+
+/// A tile: a small card, bordered in `stroke`, the width whole, such as a figure among others
+/// or a callout; [`card`] is the larger one.
+pub fn tile<R>(ui: &mut Ui, stroke: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    boxed(ui, c().card, stroke, add)
+}
+
+fn boxed<R>(ui: &mut Ui, fill: Color32, stroke: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(BOX_MARGIN)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
             add(ui)
         })
         .inner
@@ -819,16 +835,6 @@ pub fn page_header(ui: &mut Ui, title: &str, description: &str) {
     });
 }
 
-/// A row of the given height whose children are centred vertically, filling the width.
-pub fn row<R>(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), height),
-        Layout::left_to_right(Align::Center),
-        add,
-    )
-    .inner
-}
-
 /// Lays `add` out left to right at the right edge of the row, pushed there by its width in the
 /// last frame; a change of that width draws again. Unlike a right-to-left layout, it keeps the
 /// order of what it adds, for the eye and for Tab.
@@ -883,6 +889,71 @@ pub fn focus_ring_at(ui: &Ui, response: &Response, rect: Rect, radius: u8) {
             StrokeKind::Inside,
         );
     }
+}
+
+/// The roles of the design's text, each a size, a colour and a weight (leia's ADR 0169).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The text of a page: 13 points.
+    Body,
+    /// Body text that stands out: 13 points, semibold.
+    Strong,
+    /// A label beside a control or in a form: 13 points, muted.
+    Label,
+    /// A small text in the text's colour: 12 points.
+    Small,
+    /// What stands beside the text, a detail or a label: 12 points, muted.
+    Secondary,
+    /// What can be passed over, such as a caption: 12 points, faint.
+    Faint,
+    /// What went wrong: 12 points, red.
+    Error,
+    /// A pane's title: 16 points, semibold.
+    PaneTitle,
+}
+
+impl Role {
+    /// The role's size, colour and whether it is semibold.
+    pub fn style(self) -> (f32, Color32, bool) {
+        match self {
+            Role::Body => (13.0, c().fg, false),
+            Role::Strong => (13.0, c().fg, true),
+            Role::Label => (13.0, c().muted_fg, false),
+            Role::Small => (12.0, c().fg, false),
+            Role::Secondary => (12.0, c().muted_fg, false),
+            Role::Faint => (12.0, c().faint_fg, false),
+            Role::Error => (12.0, c().red, false),
+            Role::PaneTitle => (16.0, c().fg, true),
+        }
+    }
+}
+
+/// `s` as `role` reads, whole, with its copy menu.
+pub fn role(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
+    let (size, color, strong) = role.style();
+    label(ui, s, size, color, strong)
+}
+
+/// `s` as `role` reads, on one line, cut short with "…" where it doesn't fit.
+pub fn role_cut(ui: &mut Ui, role: Role, s: impl Into<String>) -> Response {
+    let (size, color, strong) = role.style();
+    truncated(ui, s, size, color, strong)
+}
+
+/// `s` as `role` reads, wrapped where it doesn't fit, with its copy menu.
+pub fn role_wrap(ui: &mut Ui, role: Role, s: impl Into<String>) {
+    let (size, color, strong) = role.style();
+    let s = s.into();
+    let response = ui.add(egui::Label::new(text(s.clone(), size, color, strong)).wrap());
+    copy_menu(ui, &response, s);
+}
+
+/// A wrapped value in monospace, 12 points, with its copy menu.
+pub fn mono(ui: &mut Ui, s: &str, color: Color32) -> Response {
+    let response =
+        ui.add(egui::Label::new(RichText::new(s).monospace().size(12.0).color(color)).wrap());
+    copy_menu(ui, &response, s.to_owned());
+    response
 }
 
 #[cfg(test)]
@@ -962,5 +1033,36 @@ mod tests {
             assert!(IN_SIDE.load(Ordering::Relaxed));
         });
         assert!(!IN_SIDE.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn an_inset_and_a_tile_take_the_width_within_their_margins_and_border() {
+        crate::layout::tests::frame(|ui| {
+            let width = ui.available_width();
+            let inner = inset(ui, |ui| ui.available_width());
+            assert_eq!(inner, width - 30.0);
+            let inner = crate::layout::cell(ui, 200.0, 0.0, egui::Align::Min, |ui| {
+                tile(ui, c().amber, |ui| ui.min_rect().width())
+            });
+            assert_eq!(inner, 200.0 - 30.0);
+        });
+    }
+
+    #[test]
+    fn a_wrapped_role_grows_below_its_first_line() {
+        crate::layout::tests::frame(|ui| {
+            let one = ui
+                .scope(|ui| role_wrap(ui, Role::Secondary, "x"))
+                .response
+                .rect; // not words
+            let many = ui
+                .allocate_ui(egui::vec2(80.0, 400.0), |ui| {
+                    role_wrap(ui, Role::Secondary, "a text that wraps in eighty points"); // not words
+                    ui.min_rect()
+                })
+                .inner;
+            assert!(many.height() > one.height());
+            assert_eq!(Role::Label.style(), (13.0, c().muted_fg, false));
+        });
     }
 }

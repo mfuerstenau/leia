@@ -15,7 +15,6 @@ use egui::{Key, Modifiers, Ui};
 use crate::widgets::browser::Browse;
 use crate::{
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{
         BackConvertWindow, ChooseConvertTarget, SetConvertDocValues, SetConvertOptions,
         StartConvertWindow, StopConvertCopy, WriteConvertCopy,
@@ -28,18 +27,24 @@ use crate::{
         StartConvertWindowParams,
     },
     rpc::Call,
-    screens::{Nav, export::footer},
+    screens::Nav,
     session::Session,
-    theme::{self, Variant, c},
     widgets::{
-        alert::{Kind, alert, field_error},
-        button::Size,
-        field::{Select, TextField, select},
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
     words,
 };
+use leia_widgets::dialog::footer;
+use leia_widgets::{
+    alert::{Kind, alert, field_error},
+    button::Size,
+    field::{Select, TextField, select},
+    icons, keys,
+    theme::{self, Variant},
+};
+use leia_widgets::{layout, theme::Role};
+use leia_widgets::{status, theme::Tone};
 
 /// The choices of the segments, each with the key of its words.
 const SEGMENTS: [(ConvertSegments, &str); 2] = [
@@ -263,29 +268,26 @@ impl Converter {
         let mut asks = Vec::new();
         let mut out = None;
         theme::card(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 16.0;
-                match &view {
-                    None => {
-                        if let Some(error) = &error {
-                            alert(
-                                ui,
-                                Kind::Error,
-                                &tr.t("gui-convert-not-started"),
-                                error,
-                                &[],
-                            );
-                            let again = tr.t("gui-action-try-again");
-                            if footer(ui, &[(&again, Variant::Outline)]).is_some() {
-                                asks.push(Ask::Again);
-                            }
-                        } else {
-                            loading(ui, tr);
+            layout::vbox(ui, layout::GAP_L, |ui| match &view {
+                None => {
+                    if let Some(error) = &error {
+                        alert(
+                            ui,
+                            Kind::Error,
+                            &tr.t("gui-convert-not-started"),
+                            error,
+                            &[],
+                        );
+                        let again = tr.t("gui-action-try-again");
+                        if footer(ui, &[(&again, Variant::Outline)]).is_some() {
+                            asks.push(Ask::Again);
                         }
+                    } else {
+                        loading(ui, tr);
                     }
-                    Some(view) => {
-                        out = self.body(ui, client, view, closed, error.as_deref(), &mut asks);
-                    }
+                }
+                Some(view) => {
+                    out = self.body(ui, client, view, closed, error.as_deref(), &mut asks);
                 }
             });
         });
@@ -311,7 +313,7 @@ impl Converter {
     ) -> Option<Out> {
         let tr = &crate::words::tr(ui.ctx());
         if closed && !matches!(view.state, ConvertWindowState::Done) {
-            outcome(ui, icons::INFO, c().muted_fg, &tr.t("gui-convert-closed"));
+            status::outcome(ui, icons::INFO, Tone::Neutral, &tr.t("gui-convert-closed"));
             if footer(ui, &[(&tr.t("gui-action-start-again"), Variant::Primary)]).is_some() {
                 asks.push(Ask::Again);
             }
@@ -344,11 +346,10 @@ impl Converter {
             ConvertWindowState::Starting | ConvertWindowState::Running => {
                 summary(ui, view);
                 job_row(ui, &job(tr, view), &[]);
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Secondary,
                     tr.t_args("gui-convert-running-hint", &[Arg::key("key", "Esc")]),
-                    12.0,
-                    c().muted_fg,
                 );
                 if footer(ui, &[(&tr.t("gui-action-stop"), Variant::Outline)]).is_some() {
                     asks.push(Ask::Stop);
@@ -357,9 +358,9 @@ impl Converter {
             ConvertWindowState::Done => {
                 let line = words::opt(tr, &view.written_text)
                     .unwrap_or_else(|| tr.t("gui-convert-written"));
-                outcome(ui, icons::CHECK, c().green, &line);
+                status::outcome(ui, icons::CHECK, Tone::Success, &line);
                 for warning in &view.warnings {
-                    note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
+                    status::note(ui, icons::INFO, Tone::Neutral, &words::text(tr, warning));
                 }
                 let path = view.result.as_ref().map(|r| r.path.clone());
                 let (another, open) = (
@@ -380,7 +381,7 @@ impl Converter {
             ConvertWindowState::Stopped => {
                 let line = words::opt(tr, &view.stopped_text)
                     .unwrap_or_else(|| tr.t("gui-convert-stopped"));
-                outcome(ui, icons::INFO, c().muted_fg, &line);
+                status::outcome(ui, icons::INFO, Tone::Neutral, &line);
                 if footer(ui, &[(&tr.t("gui-action-start-again"), Variant::Primary)]).is_some() {
                     asks.push(Ask::Again);
                 }
@@ -388,7 +389,7 @@ impl Converter {
             ConvertWindowState::Failed => {
                 let line =
                     words::opt(tr, &view.error).unwrap_or_else(|| tr.t("common-convert-failed"));
-                outcome(ui, icons::CIRCLE_X, c().red, &line);
+                status::outcome(ui, icons::CIRCLE_X, Tone::Error, &line);
                 if footer(ui, &[(&tr.t("gui-action-back"), Variant::Outline)]).is_some() {
                     asks.push(Ask::Back);
                 }
@@ -408,9 +409,8 @@ impl Converter {
         let tr = &crate::words::tr(ui.ctx());
         options(ui, tr, view, asks);
         self.doc_values(ui, tr, view, asks);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            theme::label(ui, tr.t("common-convert-into"), 12.0, c().muted_fg, false);
+        layout::vbox(ui, 6.0, |ui| {
+            theme::role(ui, Role::Secondary, tr.t("common-convert-into"));
             let refused = start_error(tr, view, &self.folder.text);
             let (example, pick_title) =
                 (tr.t("gui-convert-folder-example"), tr.t("gui-convert-pick"));
@@ -433,13 +433,7 @@ impl Converter {
             if let Some(refused) = refused {
                 field_error(ui, &refused);
             } else {
-                theme::label(
-                    ui,
-                    tr.t("gui-convert-folder-hint"),
-                    12.0,
-                    c().muted_fg,
-                    false,
-                );
+                theme::role(ui, Role::Secondary, tr.t("gui-convert-folder-hint"));
             }
         });
         plan(ui, tr, view);
@@ -447,9 +441,8 @@ impl Converter {
             field_error(ui, error);
         }
         let writes = can_write(view, &self.folder.text);
-        theme::row(ui, 36.0, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 36.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let go = ui
                     .add_enabled_ui(writes, |ui| {
                         theme::small_button(ui, &tr.t("gui-convert-write"), Variant::Primary)
@@ -473,20 +466,13 @@ impl Converter {
     fn doc_values(&mut self, ui: &mut Ui, tr: &Tr, view: &ConvertView, asks: &mut Vec<Ask>) {
         if view.derivable.is_empty() {
             if view.plan.is_some() {
-                theme::label(
-                    ui,
-                    tr.t("gui-convert-dv-nothing"),
-                    12.0,
-                    c().muted_fg,
-                    false,
-                );
+                theme::role(ui, Role::Secondary, tr.t("gui-convert-dv-nothing"));
             }
             return;
         }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            theme::label(ui, tr.t("gui-convert-dv"), 12.0, c().muted_fg, false);
-            theme::paragraph(ui, tr.t("gui-convert-dv-hint"), 12.0, c().muted_fg);
+        layout::vbox(ui, 6.0, |ui| {
+            theme::role(ui, Role::Secondary, tr.t("gui-convert-dv"));
+            theme::role_wrap(ui, Role::Secondary, tr.t("gui-convert-dv-hint"));
             let none = tr.t("gui-convert-dv-none");
             ui.add_enabled_ui(!view.busy, |ui| {
                 egui::ScrollArea::vertical()
@@ -503,7 +489,7 @@ impl Converter {
                                     "common-column-doc-values",
                                     "gui-convert-dv-write-as",
                                 ] {
-                                    theme::label(ui, tr.t(key), 12.0, c().muted_fg, false);
+                                    theme::role(ui, Role::Secondary, tr.t(key));
                                 }
                                 ui.end_row();
                                 for row in &view.derivable {
@@ -526,8 +512,8 @@ impl Converter {
         asks: &mut Vec<Ask>,
     ) {
         let asked = view.doc_values.iter().find(|d| d.field == row.field);
-        theme::truncated(ui, &row.field, 13.0, c().fg, false);
-        theme::label(ui, terms_text(tr, row), 12.0, c().muted_fg, false);
+        theme::role_cut(ui, Role::Body, &row.field);
+        theme::role(ui, Role::Secondary, terms_text(tr, row));
         let allowed = kinds(row.encoding);
         let names: Vec<String> = std::iter::once(none.to_owned())
             .chain(allowed.iter().map(|k| kind_text(tr, *k)))
@@ -715,17 +701,7 @@ fn job(tr: &Tr, view: &ConvertView) -> Job {
 }
 
 fn loading(ui: &mut Ui, tr: &Tr) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::spinner(ui, 14.0);
-        theme::label(
-            ui,
-            tr.t("common-convert-looking"),
-            13.0,
-            c().muted_fg,
-            false,
-        );
-    });
+    status::busy(ui, &tr.t("common-convert-looking"));
 }
 
 /// The target, the segments and the norms, each a choice of the view's.
@@ -748,58 +724,46 @@ fn options(ui: &mut Ui, tr: &Tr, view: &ConvertView, asks: &mut Vec<Ask>) {
         .position(|(n, _)| *n == view.norms)
         .map_or("", |i| norm_names[i].as_str());
     let mut choose = |ui: &mut Ui, which: usize| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            match which {
-                0 => {
-                    theme::label(ui, tr.t("common-column-lucene"), 12.0, c().muted_fg, false);
-                    if let Some(i) = select(ui, "convert-target", 250.0, &target, &labels) {
-                        asks.push(Ask::Choose(view.targets[i].runtime.clone()));
+        layout::vbox(ui, 6.0, |ui| match which {
+            0 => {
+                theme::role(ui, Role::Secondary, tr.t("common-column-lucene"));
+                if let Some(i) = select(ui, "convert-target", 250.0, &target, &labels) {
+                    asks.push(Ask::Choose(view.targets[i].runtime.clone()));
+                }
+            }
+            1 => {
+                theme::role(ui, Role::Secondary, tr.t("common-column-segments"));
+                let names = segment_names.each_ref().map(String::as_str);
+                if let Some(i) = select(ui, "convert-segments", 200.0, segments, &names) {
+                    asks.push(Ask::Options(SEGMENTS[i].0, view.norms));
+                }
+            }
+            _ => {
+                theme::role(ui, Role::Secondary, tr.t("common-convert-norms"));
+                ui.add_enabled_ui(view.norms_choosable, |ui| {
+                    let names = norm_names.each_ref().map(String::as_str);
+                    let chosen = select(ui, "convert-norms", 160.0, norms, &names);
+                    if let Some(i) = chosen {
+                        asks.push(Ask::Options(view.segments, NORMS[i].0));
                     }
-                }
-                1 => {
-                    theme::label(
-                        ui,
-                        tr.t("common-column-segments"),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
-                    let names = segment_names.each_ref().map(String::as_str);
-                    if let Some(i) = select(ui, "convert-segments", 200.0, segments, &names) {
-                        asks.push(Ask::Options(SEGMENTS[i].0, view.norms));
-                    }
-                }
-                _ => {
-                    theme::label(ui, tr.t("common-convert-norms"), 12.0, c().muted_fg, false);
-                    ui.add_enabled_ui(view.norms_choosable, |ui| {
-                        let names = norm_names.each_ref().map(String::as_str);
-                        let chosen = select(ui, "convert-norms", 160.0, norms, &names);
-                        if let Some(i) = chosen {
-                            asks.push(Ask::Options(view.segments, NORMS[i].0));
-                        }
-                    })
-                    .response
-                    .on_disabled_hover_text(tr.t("gui-convert-norms-fixed"));
-                }
+                })
+                .response
+                .on_disabled_hover_text(tr.t("gui-convert-norms-fixed"));
             }
         });
     };
     let busy = view.busy;
     ui.add_enabled_ui(!busy, |ui| {
         if compact {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 12.0;
+            layout::vbox(ui, layout::GAP_M, |ui| {
                 choose(ui, 0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
+                layout::hbox(ui, layout::GAP_M, |ui| {
                     choose(ui, 1);
                     choose(ui, 2);
                 });
             });
         } else {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            layout::hbox(ui, layout::GAP_M, |ui| {
                 choose(ui, 0);
                 choose(ui, 1);
                 choose(ui, 2);
@@ -810,88 +774,54 @@ fn options(ui: &mut Ui, tr: &Tr, view: &ConvertView, asks: &mut Vec<Ask>) {
 
 /// The plan: what is written, the schema's changes, what isn't carried over, and what stops it.
 fn plan(ui: &mut Ui, tr: &Tr, view: &ConvertView) {
-    egui::Frame::new()
-        .fill(c().bg)
-        .stroke(egui::Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(egui::Margin::symmetric(16, 14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("gui-convert-plan"), 13.0, c().fg, true);
-            let Some(_) = &view.plan else {
-                if let Some(error) = words::opt(tr, &view.error) {
-                    alert(
-                        ui,
-                        Kind::Error,
-                        &tr.t("gui-convert-plan-failed"),
-                        &error,
-                        &[],
-                    );
-                } else {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        theme::spinner(ui, 14.0);
-                        theme::label(
-                            ui,
-                            tr.t("common-convert-planning"),
-                            13.0,
-                            c().muted_fg,
-                            false,
-                        );
-                    });
-                }
-                return;
-            };
-            if let Some(summary) = words::opt(tr, &view.plan_summary) {
-                note(ui, icons::FILE_TEXT, c().muted_fg, &summary);
-            }
-            for change in &view.changes {
-                note(
-                    ui,
-                    icons::ALERT_TRIANGLE,
-                    c().amber,
-                    &words::text(tr, change),
-                );
-            }
-            for warning in &view.warnings {
-                note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
-            }
-            if !view.errors.is_empty() {
-                let errors: Vec<String> = view
-                    .errors
-                    .iter()
-                    .map(|error| words::text(tr, error))
-                    .collect();
+    theme::inset(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        theme::role(ui, Role::Strong, tr.t("gui-convert-plan"));
+        let Some(_) = &view.plan else {
+            if let Some(error) = words::opt(tr, &view.error) {
                 alert(
                     ui,
                     Kind::Error,
-                    &tr.t("gui-convert-plan-errors"),
-                    &errors.join("\n"),
+                    &tr.t("gui-convert-plan-failed"),
+                    &error,
                     &[],
                 );
+            } else {
+                status::busy(ui, &tr.t("common-convert-planning"));
             }
-            if let Some(error) = words::opt(tr, &view.error) {
-                alert(ui, Kind::Error, &tr.t("gui-error-didnt-work"), &error, &[]);
-            }
-        });
-}
-
-/// A line of the plan or the outcome: its icon and its words.
-fn note(ui: &mut Ui, glyph: &str, color: egui::Color32, line: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        theme::icon(ui, glyph, 14.0, color);
-        theme::paragraph(ui, line, 13.0, c().fg);
-    });
-}
-
-fn outcome(ui: &mut Ui, glyph: &str, color: egui::Color32, line: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        theme::icon(ui, glyph, 16.0, color);
-        let text = if color == c().red { c().red } else { c().fg };
-        theme::paragraph(ui, line, 13.0, text);
+            return;
+        };
+        if let Some(summary) = words::opt(tr, &view.plan_summary) {
+            status::note(ui, icons::FILE_TEXT, Tone::Neutral, &summary);
+        }
+        for change in &view.changes {
+            status::note(
+                ui,
+                icons::ALERT_TRIANGLE,
+                Tone::Warning,
+                &words::text(tr, change),
+            );
+        }
+        for warning in &view.warnings {
+            status::note(ui, icons::INFO, Tone::Neutral, &words::text(tr, warning));
+        }
+        if !view.errors.is_empty() {
+            let errors: Vec<String> = view
+                .errors
+                .iter()
+                .map(|error| words::text(tr, error))
+                .collect();
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-convert-plan-errors"),
+                &errors.join("\n"),
+                &[],
+            );
+        }
+        if let Some(error) = words::opt(tr, &view.error) {
+            alert(ui, Kind::Error, &tr.t("gui-error-didnt-work"), &error, &[]);
+        }
     });
 }
 
@@ -911,12 +841,11 @@ fn summary(ui: &mut Ui, view: &ConvertView) {
             Arg::text("norms", words::text(tr, &view.norms_text)),
         ],
     );
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        theme::label(ui, tr.t("common-convert-into"), 12.0, c().muted_fg, false);
-        theme::truncated(ui, &view.folder, 13.0, c().fg, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            theme::label(ui, options, 12.0, c().muted_fg, false);
+    layout::row(ui, 20.0, 10.0, |ui| {
+        theme::role(ui, Role::Secondary, tr.t("common-convert-into"));
+        theme::role_cut(ui, Role::Body, &view.folder);
+        layout::at_right(ui, 10.0, |ui| {
+            theme::role(ui, Role::Secondary, options);
         });
     });
 }

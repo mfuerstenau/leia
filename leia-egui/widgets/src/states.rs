@@ -3,7 +3,7 @@
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, vec2};
 
-use crate::theme::{self, Variant, c};
+use crate::theme::{self, Role, Variant, c};
 
 use super::button::{Button, Size};
 
@@ -116,8 +116,8 @@ pub fn reason_card(
                 disc(ui, glyph, 32.0, 15.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    theme::label(ui, title, 13.0, c().fg, true);
-                    theme::paragraph(ui, body, 12.0, c().muted_fg);
+                    theme::role(ui, Role::Strong, title);
+                    theme::role_wrap(ui, Role::Secondary, body);
                     if buttons.is_empty() {
                         None
                     } else {

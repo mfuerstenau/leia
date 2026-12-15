@@ -71,6 +71,13 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [ ] The documents whose doc values differ from their terms
 - [ ] Numeric doc values against points or trie terms
 
+## Sorting in the TUI (ADR 0169, ADR 0170)
+
+The GUI sorts every titled column; the TUI keeps each list in its own order but for the overview's and the documents' fields.
+
+- [ ] A key that sorts the focused list by its next column, and one that turns it around, over `orderTerms`, `orderSearch` and `orderAnalysis`, with the sorting line and its Stop
+- [ ] The new sorts of the overview's and the documents' fields (`POSTINGS`, `DOC_VALUES`, `POINTS_VECTOR`; `FLAGS`, `NORM`, `VALUE`) in their `s` cycles
+
 ## Layers and the UI seam (ADR 0136)
 
 Goal: the modules are layered and checked by the build, and the frontends talk to `leia-client` alone, so that a second GUI (Rust with egui, in a repository of its own, over `leia --rpc`) needs no logic of its own beyond drawing, input and view state. Branch `feature/layered-architecture-update`.

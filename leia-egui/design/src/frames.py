@@ -14,7 +14,7 @@ The frames:
   (index_menu.py).
 
 The tokens are those of src/theme.rs (tokens.py); change both together. The icons are Lucide's, from
-assets/fonts/lucide.ttf, which the session loads as egui does.
+widgets/assets/fonts/lucide.ttf, which the session loads as egui does.
 """
 
 import glob
@@ -250,7 +250,7 @@ def main(only):
     client = Client()
     try:
         client.tool("run_command", command="text.loadFont",
-                    params={"path": os.path.join(REPO, "assets", "fonts", "lucide.ttf")})
+                    params={"path": os.path.join(REPO, "widgets", "assets", "fonts", "lucide.ttf")})
         client.tool("run_command", command="text.loadFont", params={"path": mono_font()})
         x = 0
         for slug, build in FRAMES:

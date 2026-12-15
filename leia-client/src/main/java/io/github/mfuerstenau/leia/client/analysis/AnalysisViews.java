@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.analysis;
 
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /** Makes the {@link AnalysisView} of an {@link AnalysisModel} (ADR 0144). */
@@ -46,6 +48,7 @@ final class AnalysisViews {
             int window,
             long list,
             ScrollAnchor anchor,
+            ListOrder<Token> order,
             boolean running,
             @Nullable AnalysisTried tried) {
         AnalysisSettings settings = model.settings();
@@ -77,7 +80,7 @@ final class AnalysisViews {
                         ? Optional.of(
                                 shown.result().charFilters().get(filter.index()).text())
                         : Optional.empty(),
-                tokens(model, window, list, anchor),
+                tokens(model, window, list, anchor, order),
                 Optional.ofNullable(tried),
                 new AnalysisStopWords(
                         model.stopWordsRunning(),
@@ -114,15 +117,23 @@ final class AnalysisViews {
         return steps;
     }
 
-    private static Optional<AnalysisTokens> tokens(AnalysisModel model, int window, long list, ScrollAnchor anchor) {
+    private static Optional<AnalysisTokens> tokens(
+            AnalysisModel model, int window, long list, ScrollAnchor anchor, ListOrder<Token> order) {
         Optional<List<Token>> tokens = model.stageTokens();
         if (tokens.isEmpty()) {
             return Optional.empty();
         }
         List<Token> all = tokens.get();
         int selected = model.selectedTokenIndex();
-        Slice slice = Slice.around(anchor.centre(list, selected), all.size(), window);
-        List<Token> shown = slice.of(all);
-        return Optional.of(new AnalysisTokens(list, slice.from(), all.size(), selected, shown, model.docFreqs(shown)));
+        Slice slice = Slice.around(order.position(anchor.centre(list, selected)), all.size(), window);
+        List<Token> shown = order.rows(all, slice);
+        return Optional.of(new AnalysisTokens(
+                list,
+                slice.from(),
+                all.size(),
+                order.position(selected),
+                shown,
+                model.docFreqs(shown),
+                order.view(OptionalLong.empty())));
     }
 }

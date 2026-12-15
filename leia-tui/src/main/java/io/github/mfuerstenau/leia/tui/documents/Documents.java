@@ -1082,7 +1082,12 @@ public final class Documents {
             words.t("common-column-value")
         };
         int[] widths = columnWidths(titles, cells);
-        int sorted = shown.sort() == DocumentsSort.NUMBER ? 0 : 1;
+        // The TUI's sorts, # and the field's name; the GUI's titles sort by the others (ADR 0169).
+        int sorted = switch (shown.sort()) {
+            case NUMBER -> 0;
+            case NAME -> 1;
+            case FLAGS, NORM, VALUE -> -1;
+        };
         Row header = Row.from(
                         sorted == 0
                                 ? right(Panels.sortedTitle(titles[0], shown.descending()), widths[0])

@@ -23,8 +23,8 @@ use crate::{
         CompareTermsDocValues, CopyExport, CountTermsDocValues, ExplainSearchDocument,
         ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
         FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch,
-        MarkTerms, NumberTermsDocValues, OpenIndexPath, OpenSearchRow, OpenTermsRow,
-        PinSearchExplain, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
+        MarkTerms, NumberTermsDocValues, OpenIndexPath, OpenSearchRow, OpenTermsRow, OrderSearch,
+        OrderTerms, PinSearchExplain, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
         RestoreDocuments, RestoreSearch, RestoreTerms, RunCheck, ScanOverviewFields,
         ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput, ScrollSearch, ScrollTerms,
         SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken, SelectCommitSegment,
@@ -50,19 +50,20 @@ use crate::{
         DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams,
         DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort, DocumentsStepParams,
         DocumentsView, DocumentsWalk, ErrorCode, ExportView, ExportWindowState, ExportWriteParams,
-        Feature, Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode,
-        OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
-        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
-        RuntimesWindowState, SearchDocParams, SearchFilterParams, SearchHandOffKind, SearchHitList,
-        SearchList, SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams,
-        SearchStepParams, SearchSubmitParams, SearchTermParams, SearchView, SessionParams,
-        StartAnalysisScreenParams, StartCheckScreenParams, StartCommitsParams,
-        StartConvertWindowParams, StartDocumentsParams, StartExportWindowParams, StartFilterParams,
-        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
-        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsNumberParams, TermsOpen,
-        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
-        TermsStepParams, TermsView, VersionParams,
+        Feature, Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind,
+        ListColumn, OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewRowParams,
+        OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind,
+        RuntimesSectionParams, RuntimesWindowState, SearchDocParams, SearchFilterParams,
+        SearchHandOffKind, SearchHitList, SearchList, SearchMarkParams, SearchMode,
+        SearchOrderParams, SearchRowParams, SearchScrollParams, SearchStepParams,
+        SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
+        StartCheckScreenParams, StartCommitsParams, StartConvertWindowParams, StartDocumentsParams,
+        StartExportWindowParams, StartFilterParams, StartOpenWindowParams, StartOverviewParams,
+        StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
+        StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
+        TermsNumberParams, TermsOpen, TermsOrderParams, TermsRowKind, TermsRowParams,
+        TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams, TermsView,
+        VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -1305,6 +1306,156 @@ fn terms_settled(s: &Screens) -> Option<&TermsView> {
     s.terms
         .view()
         .filter(|v| !s.terms.busy() && !v.loading && !v.waiting && !v.stepping)
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_terms_and_the_hits_sort_whole_in_the_client() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.terms.ensure_started(&client, |c| {
+        c.call::<StartTermsScreen>(StartTermsParams {
+            window: Some(20),
+            filter: None,
+        })
+    });
+    s.search.ensure_started(&client, |c| {
+        c.call::<StartSearchScreen>(StartSearchScreenParams { window: Some(20) })
+    });
+    s.settle(&client, |s| {
+        s.terms.id().is_some() && search_settled(s).is_some()
+    });
+    let session = s.terms.id().unwrap();
+    let name = s
+        .terms
+        .view()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| {
+            r.kind == TermsRowKind::Terms && r.field.terms.as_ref().is_some_and(|t| t.doc_count > 0)
+        })
+        .map(|r| r.field.name.clone())
+        .expect("a field with terms");
+    s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+        session,
+        field: name,
+        kind: TermsRowKind::Terms,
+        term: None,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.terms.as_ref().is_some_and(|t| !t.entries.is_empty()))
+    });
+    let selected = {
+        let terms = s.terms.view().unwrap().terms.as_ref().unwrap();
+        terms.entries[(terms.selected - terms.offset) as usize]
+            .term
+            .clone()
+    };
+
+    // By Docs, the most first: loaded whole, the selection on its term (ADR 0170).
+    s.terms.push(client.call::<OrderTerms>(TermsOrderParams {
+        session,
+        column: TermsColumn::Terms,
+        by: Some(ListColumn::DocFreq),
+        descending: true,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.terms
+                .as_ref()
+                .and_then(|t| t.sort.as_ref())
+                .is_some_and(|sort| sort.sorting.is_none())
+        })
+    });
+    let terms = s.terms.view().unwrap().terms.clone().unwrap();
+    let sort = terms.sort.as_ref().unwrap();
+    assert_eq!((sort.column, sort.descending), (ListColumn::DocFreq, true));
+    assert!(!terms.more, "loaded whole");
+    assert!(
+        terms
+            .entries
+            .windows(2)
+            .all(|w| w[0].doc_freq >= w[1].doc_freq),
+        "the most documents first"
+    );
+    assert_eq!(
+        terms.entries[(terms.selected - terms.offset) as usize].term,
+        selected
+    );
+    s.terms.push(client.call::<SelectTermsRow>(TermsRowParams {
+        session,
+        column: TermsColumn::Terms,
+        row: 0,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.terms.as_ref().is_some_and(|t| t.selected == 0))
+    });
+    let first = s.terms.view().unwrap().terms.clone().unwrap();
+    assert_eq!(first.offset, 0);
+    assert!(
+        terms
+            .entries
+            .iter()
+            .all(|e| e.doc_freq <= first.entries[0].doc_freq),
+        "the first has the most"
+    );
+
+    // A column that the terms don't show is refused, and a seek is the terms' own order again.
+    let refused = client
+        .call::<OrderTerms>(TermsOrderParams {
+            session,
+            column: TermsColumn::Terms,
+            by: Some(ListColumn::Score),
+            descending: false,
+        })
+        .wait(WAIT)
+        .unwrap_err();
+    assert_eq!(refused.error, Some(ErrorCode::InvalidParams));
+    s.terms.push(client.call::<SeekTerms>(TermsSeekParams {
+        session,
+        text: selected.clone(),
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.terms.as_ref().is_some_and(|t| {
+                t.sort.is_none() && t.from.as_ref().is_some_and(|f| f.value == selected)
+            })
+        })
+    });
+
+    // The hits by document, the last first, each with its rank in the search.
+    let search = s.search.id().unwrap();
+    s.search
+        .push(client.call::<SubmitSearch>(SearchSubmitParams {
+            session: search,
+            line: "*:*".into(),
+            knn_filter: String::new(),
+            k: None,
+        }));
+    s.settle(&client, |s| hits(s).is_some());
+    s.search.push(client.call::<OrderSearch>(SearchOrderParams {
+        session: search,
+        list: SearchList::Hits,
+        by: Some(ListColumn::Doc),
+        descending: true,
+    }));
+    s.settle(&client, |s| {
+        hits(s).is_some_and(|h| h.sort.as_ref().is_some_and(|sort| sort.sorting.is_none()))
+    });
+    let list = hits(&s).unwrap().clone();
+    assert!(list.hits.windows(2).all(|w| w[0].doc_id > w[1].doc_id));
+    assert_eq!(list.ranks.len(), list.hits.len());
+    assert!(list.ranks.iter().all(|r| *r >= 1 && *r <= list.size));
+    s.search.push(client.call::<OrderSearch>(SearchOrderParams {
+        session: search,
+        list: SearchList::Hits,
+        by: None,
+        descending: false,
+    }));
+    s.settle(&client, |s| hits(s).is_some_and(|h| h.sort.is_none()));
+    assert!(hits(&s).unwrap().ranks.is_empty());
 }
 
 /// The sessions of the test, which take every frame's notifications together, as the app's do.

@@ -184,6 +184,50 @@ class OverviewModelTest {
         assertThat(OverviewModel.nextSort(OverviewSort.STORED)).isEqualTo(OverviewSort.NUMBER);
     }
 
+    private static IndexField shaped(
+            String name, int number, IndexOptions postings, DocValuesType docValues, int points, int vector) {
+        return new IndexField(
+                name,
+                number,
+                postings,
+                false,
+                false,
+                false,
+                docValues,
+                points,
+                points > 0 ? 8 : 0,
+                vector,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    @Test
+    void sortsByEachStructureOfTheFieldsTheirNumbersBreakingTies() {
+        OverviewModel model = new OverviewModel(
+                stats(
+                        shaped("text", 0, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, DocValuesType.NONE, 0, 0),
+                        shaped("id", 1, IndexOptions.DOCS, DocValuesType.SORTED, 0, 0),
+                        shaped("price", 2, IndexOptions.NONE, DocValuesType.NUMERIC, 1, 0),
+                        shaped("vector", 3, IndexOptions.NONE, DocValuesType.NONE, 0, 4),
+                        shaped("score", 4, IndexOptions.DOCS_AND_CUSTOM_FREQS, DocValuesType.NONE, 0, 0)),
+                List.of(),
+                50,
+                ids());
+
+        model.sort(OverviewSort.POSTINGS, null);
+        assertThat(model.descending()).isFalse();
+        assertThat(names(model)).containsExactly("price", "vector", "id", "score", "text");
+        model.sort(OverviewSort.POSTINGS, true);
+        assertThat(names(model)).containsExactly("text", "score", "id", "price", "vector");
+        model.sort(OverviewSort.DOC_VALUES, false);
+        assertThat(names(model)).containsExactly("text", "vector", "score", "price", "id");
+        model.sort(OverviewSort.POINTS_VECTOR, false);
+        assertThat(names(model)).containsExactly("text", "id", "score", "vector", "price");
+        // The TUI's s cycles the four it always had; another starts the cycle again.
+        assertThat(OverviewModel.nextSort(OverviewSort.POINTS_VECTOR)).isEqualTo(OverviewSort.NUMBER);
+    }
+
     @Test
     void setsTheTopNAndAFieldDoneForFewerNeedsAScanAgain() {
         OverviewModel model = model();

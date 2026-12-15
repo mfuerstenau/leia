@@ -7,12 +7,11 @@
 //! term, its postings; Search on a top term; the documents that store a field; and a field on the
 //! analysis.
 
-use egui::{Align, FontId, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+use egui::{Align, FontId, Id, Key, Layout, Modifiers, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{
         CancelOverview, ScanOverviewFields, ScanOverviewStoredFields, SelectOverviewField,
         SelectOverviewTerm, SetOverviewTopN, SortOverview, StartOverview,
@@ -29,18 +28,24 @@ use crate::{
         terms::{self, Show},
     },
     session::Session,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        bands::{self, Foot},
-        button::{self, Button, Size},
-        jobs::{self, Job},
-        split,
-        states::{self, Action},
-        table::{Column, HEADER, Height, ROW, Table, Width, Window},
-    },
+    widgets::jobs::{self, Job},
     words,
 };
+use leia_widgets::{
+    alert::{Kind, alert},
+    bands::{self, Foot},
+    button::{self, Button, Size},
+    icons, keys, split,
+    states::{self, Action},
+    status,
+    table::{
+        self, Column, HEADER, Height, ROW, Sort, SortKey, Table, TableResponse, WholeRows, Width,
+        Windowed,
+    },
+    theme::Tone,
+    theme::{self, Variant, c},
+};
+use leia_widgets::{details::Props, layout, theme::Role};
 
 /// The numbers of top terms that the stepper steps through; leia allows up to 1000 (the TUI's
 /// steps, leia-client's `OverviewModel`).
@@ -213,14 +218,14 @@ impl OverviewScreen {
 
         if !compact {
             ui.add_enabled_ui(top_terms, |ui| {
-                theme::label(ui, tr.t("gui-overview-top"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-overview-top"));
                 if theme::small_button(ui, "−", Variant::Outline)
                     .on_hover_text(tr.t("gui-overview-fewer"))
                     .clicked()
                 {
                     self.set_top_n(client, step_top_n(view.top_n, false));
                 }
-                theme::label(ui, view.top_n.to_string(), 13.0, c().fg, true);
+                theme::role(ui, Role::Strong, view.top_n.to_string());
                 if theme::small_button(ui, "+", Variant::Outline)
                     .on_hover_text(tr.t("gui-overview-more"))
                     .clicked()
@@ -260,17 +265,7 @@ impl OverviewScreen {
                 &Nav::Overview.title(tr),
                 &crate::format::tilde(&opened.path),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-overview-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-overview-not-started");
             return None;
         };
         header(ui, &view, opened);
@@ -320,8 +315,8 @@ impl OverviewScreen {
         {
             self.scan(client, vec![name]);
         }
-        if let Some(column) = fields.sort
-            && let Some(sort) = shown.get(column).and_then(|col| col.sort())
+        if let Some(asked) = fields.sort
+            && let Some(sort) = shown.get(asked.column).and_then(|col| col.sort())
         {
             let (sort, descending) = sort_after_click(view.sort, view.descending, sort);
             self.sort(client, sort, descending);
@@ -408,29 +403,23 @@ impl OverviewScreen {
             return;
         }
         let mut cancel = false;
-        Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(24, 14))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 14.0;
-                for (i, (job, cancels)) in rows.iter().enumerate() {
-                    if i > 0 {
-                        theme::rule(ui);
-                    }
-                    let cancel_label = tr.t("gui-action-cancel");
-                    let buttons: &[Action<'_>] = if *cancels {
-                        &[(&cancel_label, Variant::Ghost)]
-                    } else {
-                        &[]
-                    };
-                    if jobs::job_row(ui, job, buttons).is_some() {
-                        cancel = true;
-                    }
+        theme::card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for (i, (job, cancels)) in rows.iter().enumerate() {
+                if i > 0 {
+                    theme::rule(ui);
                 }
-            });
+                let cancel_label = tr.t("gui-action-cancel");
+                let buttons: &[Action<'_>] = if *cancels {
+                    &[(&cancel_label, Variant::Ghost)]
+                } else {
+                    &[]
+                };
+                if jobs::job_row(ui, job, buttons).is_some() {
+                    cancel = true;
+                }
+            }
+        });
         if cancel {
             self.cancel(client);
         }
@@ -470,15 +459,17 @@ enum Col {
 }
 
 impl Col {
-    /// The sort a click on the column's header asks for.
+    /// The sort a click on the column's header asks for; the share sorts as the terms do.
     fn sort(self) -> Option<OverviewSort> {
-        match self {
-            Col::Number => Some(OverviewSort::Number),
-            Col::Name => Some(OverviewSort::Name),
-            Col::Terms => Some(OverviewSort::Terms),
-            Col::Stored => Some(OverviewSort::Stored),
-            _ => None,
-        }
+        Some(match self {
+            Col::Number => OverviewSort::Number,
+            Col::Name => OverviewSort::Name,
+            Col::Postings => OverviewSort::Postings,
+            Col::DocValues => OverviewSort::DocValues,
+            Col::PointsVector => OverviewSort::PointsVector,
+            Col::Terms | Col::Share => OverviewSort::Terms,
+            Col::Stored => OverviewSort::Stored,
+        })
     }
 }
 
@@ -501,14 +492,8 @@ fn titles(tr: &Tr) -> [String; 6] {
 fn columns<'a>(width: f32, titles: &'a [String; 6]) -> Vec<(Col, Column<'a>)> {
     let wide = width >= NARROW;
     let mut columns = vec![
-        (
-            Col::Number,
-            Column::left("#", Width::Fixed(36.0)).sortable(),
-        ),
-        (
-            Col::Name,
-            Column::left(&titles[0], Width::Fill(1.0)).sortable(),
-        ),
+        (Col::Number, Column::left("#", Width::Fixed(36.0))),
+        (Col::Name, Column::left(&titles[0], Width::Fill(1.0))),
         (Col::Postings, Column::left(&titles[1], Width::Fixed(70.0))),
     ];
     if wide {
@@ -521,17 +506,11 @@ fn columns<'a>(width: f32, titles: &'a [String; 6]) -> Vec<(Col, Column<'a>)> {
             Column::left(&titles[3], Width::Fixed(92.0)),
         ));
     }
-    columns.push((
-        Col::Terms,
-        Column::right(&titles[4], Width::Fixed(62.0)).sortable(),
-    ));
+    columns.push((Col::Terms, Column::right(&titles[4], Width::Fixed(62.0))));
     if wide {
         columns.push((Col::Share, Column::right("%", Width::Fixed(48.0))));
     }
-    columns.push((
-        Col::Stored,
-        Column::right(&titles[5], Width::Fixed(58.0)).sortable(),
-    ));
+    columns.push((Col::Stored, Column::right(&titles[5], Width::Fixed(58.0))));
     columns
 }
 
@@ -599,7 +578,10 @@ fn next_sort(sort: OverviewSort) -> OverviewSort {
         OverviewSort::Number => OverviewSort::Name,
         OverviewSort::Name => OverviewSort::Terms,
         OverviewSort::Terms => OverviewSort::Stored,
-        OverviewSort::Stored => OverviewSort::Number,
+        OverviewSort::Stored
+        | OverviewSort::Postings
+        | OverviewSort::DocValues
+        | OverviewSort::PointsVector => OverviewSort::Number,
     }
 }
 
@@ -797,7 +779,7 @@ fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
             .collect::<Vec<_>>()
             .join(" · ");
         ui.add_space(-16.0);
-        theme::truncated(ui, line, 12.0, c().faint_fg, false);
+        table::caption(ui, line);
     }
 }
 
@@ -903,11 +885,9 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
     let per_row = if ui.available_width() < STACKED { 2 } else { 4 };
     let gap = 12.0;
     let width = (ui.available_width() - gap * (per_row as f32 - 1.0)) / per_row as f32;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = gap;
+    layout::vbox(ui, gap, |ui| {
         for chunk in cards.chunks(per_row) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
+            layout::hbox(ui, gap, |ui| {
                 for ((label, value, sub), warn) in chunk {
                     stat(ui, width, label, value, sub, *warn);
                 }
@@ -917,21 +897,17 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
 }
 
 fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str, warn: bool) {
-    Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(width - 28.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        theme::tile(ui, c().border, |ui| {
+            layout::vbox(ui, layout::GAP_XS, |ui| {
                 theme::label(ui, label, 12.0, c().muted_fg, true);
                 theme::label(ui, value, 20.0, c().fg, true);
                 let color = if warn { c().amber } else { c().muted_fg };
                 theme::truncated(ui, sub, 12.0, color, false);
             });
         });
+    });
 }
 
 /// How many fields differ across the segments (OV-5), once the check found some.
@@ -961,29 +937,23 @@ fn schema_callout(ui: &mut Ui, tr: &Tr, view: &OverviewView) {
     if schema.index.is_empty() {
         return;
     }
-    Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().amber))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("gui-overview-schema-index"), 13.0, c().fg, true);
-            findings(ui, tr, &schema.index);
-        });
+    theme::tile(ui, c().amber, |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        theme::role(ui, Role::Strong, tr.t("gui-overview-schema-index"));
+        findings(ui, tr, &schema.index);
+    });
 }
 
 /// Findings of the schema across segments, each with a warning icon and wrapped beside it.
 fn findings(ui: &mut Ui, tr: &Tr, findings: &[Message]) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
+    layout::vbox(ui, 6.0, |ui| {
         for finding in findings {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
-                theme::paragraph(ui, words::text(tr, finding), 12.0, c().fg);
-            });
+            status::hint(
+                ui,
+                icons::ALERT_TRIANGLE,
+                Tone::Warning,
+                &words::text(tr, finding),
+            );
         }
     });
 }
@@ -994,9 +964,8 @@ fn field_schema(ui: &mut Ui, tr: &Tr, row: &OverviewRow) {
     if row.schema.is_empty() {
         return;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-overview-schema"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-overview-schema"));
         findings(ui, tr, &row.schema);
     });
     theme::rule(ui);
@@ -1007,52 +976,41 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
     let tr = &crate::words::tr(ui.ctx());
     let root = view.stats.path.trim_end_matches('/');
     if view.stats.indexes.len() > 1 {
-        Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 10.0;
-                for index in &view.stats.indexes {
-                    let path = index
-                        .path
-                        .strip_prefix(root)
-                        .map(|p| p.trim_start_matches('/'))
-                        .filter(|p| !p.is_empty())
-                        .unwrap_or(&index.path);
-                    theme::row(ui, 18.0, |ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        theme::icon(ui, icons::DATABASE, 13.0, c().muted_fg);
-                        cell(ui, 220.0, path, 13.0, c().fg);
-                        cell(
-                            ui,
-                            140.0,
-                            &format::counted(tr, "gui-count-documents", index.num_docs),
-                            12.0,
-                            c().muted_fg,
-                        );
-                        cell(
-                            ui,
-                            100.0,
-                            &format::counted(tr, "common-count-segments", index.segment_count),
-                            12.0,
-                            c().muted_fg,
-                        );
-                        theme::label(
-                            ui,
-                            tr.t_args(
-                                "gui-lucene",
-                                &[Arg::text("version", &index.commit_lucene_version)],
-                            ),
-                            12.0,
-                            c().muted_fg,
-                            false,
-                        );
-                    });
-                }
-            });
+        theme::tile(ui, c().border, |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            for index in &view.stats.indexes {
+                let path = index
+                    .path
+                    .strip_prefix(root)
+                    .map(|p| p.trim_start_matches('/'))
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or(&index.path);
+                layout::row(ui, 18.0, 10.0, |ui| {
+                    theme::icon(ui, icons::DATABASE, 13.0, c().muted_fg);
+                    cell(ui, 220.0, path, Role::Body);
+                    cell(
+                        ui,
+                        140.0,
+                        &format::counted(tr, "gui-count-documents", index.num_docs),
+                        Role::Secondary,
+                    );
+                    cell(
+                        ui,
+                        100.0,
+                        &format::counted(tr, "common-count-segments", index.segment_count),
+                        Role::Secondary,
+                    );
+                    theme::role(
+                        ui,
+                        Role::Secondary,
+                        tr.t_args(
+                            "gui-lucene",
+                            &[Arg::text("version", &index.commit_lucene_version)],
+                        ),
+                    );
+                });
+            }
+        });
     }
     for skipped in &view.skipped {
         let path = skipped
@@ -1068,18 +1026,6 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
             &[],
         );
     }
-}
-
-/// A label in a fixed width, cut short if it doesn't fit.
-fn cell(ui: &mut Ui, width: f32, text: &str, size: f32, color: egui::Color32) {
-    ui.allocate_ui_with_layout(
-        vec2(width, 18.0),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_width(width);
-            theme::truncated(ui, text, size, color, false);
-        },
-    );
 }
 
 /// The fields' table's height: beside the details, down to the page's bottom (`room`), or the
@@ -1100,25 +1046,29 @@ fn fields_table(
     ui: &mut Ui,
     view: &OverviewView,
     stacked: bool,
-) -> (crate::widgets::table::TableResponse, Vec<Col>) {
+) -> (leia_widgets::table::TableResponse, Vec<Col>) {
     let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 10.0;
     let names = titles(&crate::words::tr(ui.ctx()));
     let columns = columns(ui.available_width(), &names);
     let titles: Vec<Column<'_>> = columns.iter().map(|(_, c)| *c).collect();
-    let window = Window {
-        list: view.session,
-        selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
-        ..Window::whole(&view.rows)
-    };
+    // The session sorts the fields, as the TUI's s does.
+    let sorted = sort_column(&columns, view.sort).map(|column| Sort {
+        column,
+        descending: view.descending,
+    });
     let caption = fields_caption(tr, view);
     let table = |ui: &mut Ui, height: Height| {
+        let mut rows = Windowed::new(view.session, 0, &view.rows, view.rows.len())
+            .selection(view.selected_row.and_then(|r| usize::try_from(r).ok()))
+            .sorted(sorted, None);
+        let mut answer = TableResponse::default();
         Table::new("overview-fields", &titles)
             .height(height)
-            .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
             .show_copyable(
                 ui,
-                &window,
+                &mut rows,
+                &mut answer,
                 |ui, row, column, _| {
                     let Some(field) = field(view, row) else {
                         return;
@@ -1198,9 +1148,10 @@ fn fields_table(
                     }
                 },
                 |row| field_texts(tr, view, row, &columns),
-            )
+            );
+        answer
     };
-    let label = |ui: &mut Ui| theme::label(ui, &caption, 12.0, c().faint_fg, false);
+    let label = |ui: &mut Ui| table::caption(ui, &caption);
     // Beside the details, the table and its caption fit the page: the caption below the table as
     // high as it was last; the table takes the rest, or its rows alone where they are fewer.
     let foot = Id::unique("overview-fields-foot");
@@ -1441,8 +1392,7 @@ fn field_actions(
             })
             .inner;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = gap;
+    layout::vbox(ui, gap, |ui| {
         let max = ui.available_width();
         let fit = |ui: &Ui, label: &dyn Fn(&str) -> String| {
             button::fitted(ui, Size::Small, max, &field.name, label)
@@ -1454,7 +1404,6 @@ fn field_actions(
             analyze_button(ui, field, &analyze),
         )
     })
-    .inner
 }
 
 /// Whether a field's terms can be exported: it has terms, and the runtime exports them.
@@ -1554,12 +1503,11 @@ fn field_head(
     export_blocked: Option<&str>,
 ) -> (Option<TermsRowKind>, bool) {
     let tr = &crate::words::tr(ui.ctx());
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         let kind = terms::kind_of(field, features);
         // Right to left: the button keeps its room, and the name takes what is left.
-        let clicked = theme::row(ui, 28.0, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let clicked = layout::row(ui, 28.0, layout::GAP_S, |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let clicked = kind.filter(|kind| {
                     let title = terms::kind_title(tr, *kind);
                     theme::small_button(ui, &title, Variant::Outline)
@@ -1572,17 +1520,16 @@ fn field_head(
                 let export = exports_terms(field, features)
                     && export_button(ui, &field.name, export_blocked);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    theme::truncated(ui, &field.name, 16.0, c().fg, true);
+                    theme::role_cut(ui, Role::PaneTitle, &field.name);
                 });
                 (clicked, export)
             })
-            .inner
         });
-        theme::paragraph(ui, format::kinds(tr, field), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, format::kinds(tr, field));
         ui.add_space(6.0);
         let max_doc = i64::from(view.stats.max_doc);
         if let Some(terms) = &field.terms {
-            prop(
+            PROPS.row(
                 ui,
                 &tr.t("common-place-documents"),
                 &format!(
@@ -1591,13 +1538,13 @@ fn field_head(
                     format::percent(i64::from(terms.doc_count), max_doc, 1)
                 ),
             );
-            prop(
+            PROPS.row(
                 ui,
                 &tr.t("common-sum-doc-freq"),
                 &num(tr, terms.sum_doc_freq),
             );
             if terms.sum_total_term_freq >= 0 {
-                prop(
+                PROPS.row(
                     ui,
                     &tr.t("common-sum-term-freq"),
                     &num(tr, terms.sum_total_term_freq),
@@ -1609,20 +1556,21 @@ fn field_head(
                 || tr.t("gui-overview-no-document"),
                 |n| format::counted(tr, "gui-count-documents", n),
             );
-            prop(ui, &tr.t("gui-overview-stored-in"), &stored);
+            PROPS.row(ui, &tr.t("gui-overview-stored-in"), &stored);
         }
         clicked
     })
-    .inner
 }
 
-fn prop(ui: &mut Ui, label: &str, value: &str) {
-    theme::row(ui, 16.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        cell(ui, 92.0, label, 12.0, c().muted_fg);
-        theme::label(ui, value, 12.0, c().fg, false);
+/// A text in a column `width` wide of a row of the indexes.
+fn cell(ui: &mut Ui, width: f32, text: &str, role: Role) {
+    layout::cell(ui, width, 18.0, Align::Center, |ui| {
+        theme::role_cut(ui, role, text);
     });
 }
+
+/// The selected field's properties.
+const PROPS: Props = Props::new(92.0).height(18.0);
 
 fn top_terms_list(
     ui: &mut Ui,
@@ -1637,55 +1585,46 @@ fn top_terms_list(
     let selected = usize::try_from(top.selected)
         .ok()
         .and_then(|i| top.terms.get(i));
-    theme::row(ui, 28.0, |ui| {
-        theme::label(
-            ui,
-            tr.t_args(
-                "gui-overview-top-of",
-                &[
-                    Arg::number("shown", top.terms.len() as i64),
-                    Arg::number("count", top.unique_terms),
-                ],
-            ),
-            13.0,
-            c().fg,
-            true,
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if more
-                && theme::small_button(
-                    ui,
-                    &tr.t_args(
-                        "gui-overview-count-top",
-                        &[Arg::number("n", i64::from(view.top_n))],
-                    ),
-                    Variant::Outline,
-                )
-                .clicked()
-            {
-                out = Details::Count(field.name.clone());
+    let title = tr.t_args(
+        "gui-overview-top-of",
+        &[
+            Arg::number("shown", top.terms.len() as i64),
+            Arg::number("count", top.unique_terms),
+        ],
+    );
+    leia_widgets::details::section_with(ui, &title, "", |ui| {
+        if more
+            && theme::small_button(
+                ui,
+                &tr.t_args(
+                    "gui-overview-count-top",
+                    &[Arg::number("n", i64::from(view.top_n))],
+                ),
+                Variant::Outline,
+            )
+            .clicked()
+        {
+            out = Details::Count(field.name.clone());
+        }
+        if to_search && let Some(term) = selected {
+            let search = theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
+                .on_hover_text(tr.t_args(
+                    "gui-overview-search-tip",
+                    &[
+                        Arg::text("term", &term.term),
+                        Arg::text("field", &field.name),
+                    ],
+                ));
+            if search.clicked() {
+                out = Details::Search(search::Show::Term {
+                    field: field.name.clone(),
+                    term: BytesValue {
+                        value: term.term.clone(),
+                        binary: term.binary,
+                    },
+                });
             }
-            if to_search && let Some(term) = selected {
-                let search = theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
-                    .on_hover_text(tr.t_args(
-                        "gui-overview-search-tip",
-                        &[
-                            Arg::text("term", &term.term),
-                            Arg::text("field", &field.name),
-                        ],
-                    ));
-                if search.clicked() {
-                    out = Details::Search(search::Show::Term {
-                        field: field.name.clone(),
-                        term: BytesValue {
-                            value: term.term.clone(),
-                            binary: term.binary,
-                        },
-                    });
-                }
-            }
-        });
+        }
     });
     if top.terms.is_empty() {
         states::empty_state(
@@ -1697,11 +1636,19 @@ fn top_terms_list(
         );
         return out;
     }
-    let window = Window {
-        list: view.session * 1000 + i64::from(top.field),
-        selected: usize::try_from(top.selected).ok(),
-        ..Window::whole(&top.terms)
-    };
+    // By rank, the order the count found them in, unless a title sorts them.
+    let ranked: Vec<(usize, &TopTerm)> = top.terms.iter().enumerate().collect();
+    let mut rows = WholeRows::new(
+        &ranked,
+        |(rank, term): &(usize, &TopTerm), column| match column {
+            0 => SortKey::int(*rank),
+            1 => SortKey::text(term.term.as_str()),
+            2 => SortKey::int(term.doc_freq),
+            _ => SortKey::int(term.total_term_freq),
+        },
+    )
+    .list(view.session * 1000 + i64::from(top.field))
+    .selection(usize::try_from(top.selected).ok());
     // Beside the fields, what the pane's `room` leaves below the head; below them, a fixed height.
     let height = match room {
         Some(_) => (ui.max_rect().bottom() - ui.cursor().top()).max(HEADER + 1.0 + 3.0 * ROW),
@@ -1718,37 +1665,31 @@ fn top_terms_list(
         Column::right(&titles[1], Width::Fixed(64.0)),
         Column::right(&titles[2], Width::Fixed(64.0)),
     ];
-    let answer = Table::new("overview-top-terms", &columns)
+    let mut answer = TableResponse::default();
+    Table::new("overview-top-terms", &columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
-            &window,
-            |ui, term: &TopTerm, column, _| match column {
+            &mut rows,
+            &mut answer,
+            |ui, (rank, term): &(usize, &TopTerm), column, _| match column {
                 0 => {
-                    let index = top.terms.iter().position(|t| std::ptr::eq(t, term));
-                    theme::label(
-                        ui,
-                        index.map_or_else(String::new, |i| (i + 1).to_string()),
-                        12.0,
-                        c().faint_fg,
-                        false,
-                    );
+                    theme::role(ui, Role::Faint, (rank + 1).to_string());
                 }
                 1 => {
                     let color = if term.binary { c().muted_fg } else { c().fg };
                     theme::truncated(ui, &term.term, 13.0, color, false);
                 }
                 2 => {
-                    theme::label(ui, num(tr, term.doc_freq), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, term.doc_freq));
                 }
                 _ => {
-                    theme::label(ui, num(tr, term.total_term_freq), 13.0, c().muted_fg, false);
+                    theme::role(ui, Role::Label, num(tr, term.total_term_freq));
                 }
             },
-            |term: &TopTerm| {
-                let rank = top.terms.iter().position(|t| std::ptr::eq(t, term));
+            |(rank, term): &(usize, &TopTerm)| {
                 vec![
-                    rank.map_or_else(String::new, |i| (i + 1).to_string()),
+                    (rank + 1).to_string(),
                     term.term.clone(),
                     term.doc_freq.to_string(),
                     term.total_term_freq.to_string(),
@@ -1942,22 +1883,35 @@ mod tests {
     }
 
     #[test]
-    fn the_headers_map_to_the_sorts_in_either_width() {
+    fn every_header_sorts_and_maps_to_the_sorts_in_either_width() {
         for width in [NARROW, NARROW - 1.0] {
             let names = titles(&crate::words::english());
             let columns = columns(width, &names);
+            for (col, column) in &columns {
+                assert!(column.sortable(), "{col:?} has a title");
+                assert!(col.sort().is_some(), "{col:?} sorts");
+            }
             for sort in [
                 OverviewSort::Number,
                 OverviewSort::Name,
+                OverviewSort::Postings,
                 OverviewSort::Terms,
                 OverviewSort::Stored,
             ] {
                 let at = sort_column(&columns, sort).expect("a column per sort");
-                assert!(columns[at].1.sortable);
                 assert_eq!(columns[at].0.sort(), Some(sort));
             }
         }
+        let names = titles(&crate::words::english());
+        let wide = columns(NARROW, &names);
+        for sort in [OverviewSort::DocValues, OverviewSort::PointsVector] {
+            assert!(
+                sort_column(&wide, sort).is_some(),
+                "{sort:?} on a wide pane"
+            );
+        }
         assert_eq!(next_sort(OverviewSort::Stored), OverviewSort::Number);
+        assert_eq!(next_sort(OverviewSort::DocValues), OverviewSort::Number);
     }
 
     #[test]

@@ -6,9 +6,9 @@ use crate::{
         askpass::Kind,
         connector::{Failed, key_field},
     },
-    theme,
     words::english,
 };
+use leia_widgets::theme;
 
 fn target() -> RemoteTarget {
     RemoteTarget::new("ana@index-host", "leia", false)

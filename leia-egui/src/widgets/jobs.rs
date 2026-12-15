@@ -7,14 +7,15 @@ use egui::{
     RectAlign, Sense, Stroke, Ui, vec2,
 };
 
-use super::button::{Button, Size};
-use super::states::{Action, actions, actions_width};
-use crate::{
+use crate::{screens::Nav, shell};
+use leia_widgets::button::{Button, Size};
+use leia_widgets::popover;
+use leia_widgets::states::{Action, actions, actions_width};
+use leia_widgets::{
     icons, keys,
-    screens::Nav,
-    shell,
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// A job as the widgets show it.
 #[derive(Clone, Debug)]
@@ -50,8 +51,7 @@ fn bar(ui: &mut Ui, job: &Job, width: f32) {
 /// A job where it was started: a spinner (or a cross once it failed), its label, what it has done,
 /// its bar, and the actions, Cancel by default. Answers the action clicked.
 pub fn job_row(ui: &mut Ui, job: &Job, buttons: &[Action<'_>]) -> Option<usize> {
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
+    layout::row(ui, 36.0, layout::GAP_M, |ui| {
         if job.failed {
             theme::icon(ui, icons::CIRCLE_X, 15.0, c().red);
         } else if job.done {
@@ -98,7 +98,7 @@ fn labels(ui: &mut Ui, job: &Job, size: f32, stack: bool) -> (Rect, Rect) {
         return one_row(ui, job, size, color, (width - detail_w - GAP).max(0.0));
     }
     if stack {
-        let label = theme::row(ui, 17.0, |ui| {
+        let label = layout::row(ui, 17.0, layout::GAP_S, |ui| {
             theme::truncated(ui, &job.label, size, c().fg, true).rect
         });
         let detail = ui
@@ -116,7 +116,7 @@ fn labels(ui: &mut Ui, job: &Job, size: f32, stack: bool) -> (Rect, Rect) {
 
 /// The label cut short to `label_w`, the detail cut short to the rest of the row at its right.
 fn one_row(ui: &mut Ui, job: &Job, size: f32, color: Color32, label_w: f32) -> (Rect, Rect) {
-    theme::row(ui, 17.0, |ui| {
+    layout::row(ui, 17.0, layout::GAP_S, |ui| {
         let label = ui
             .scope(|ui| {
                 ui.set_max_width(label_w);
@@ -124,11 +124,9 @@ fn one_row(ui: &mut Ui, job: &Job, size: f32, color: Color32, label_w: f32) -> (
             })
             .response
             .rect;
-        let detail = ui
-            .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                theme::truncated(ui, &job.detail, 12.0, color, false).rect
-            })
-            .inner;
+        let detail = layout::at_right(ui, layout::GAP_S, |ui| {
+            theme::truncated(ui, &job.detail, 12.0, color, false).rect
+        });
         (label, detail)
     })
 }
@@ -187,22 +185,16 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
         egui::Popup::close_id(ui.ctx(), popup_id);
         response.request_focus();
     }
-    let frame = Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::same(12))
-        .shadow(ui.visuals().popup_shadow);
     egui::Popup::from_toggle_button_response(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
-        .frame(frame)
+        .frame(popover::frame(ui.ctx(), 12))
         .width(POPOVER - 24.0)
         .show(|ui| {
             ui.set_width(POPOVER - 24.0);
             ui.spacing_mut().item_spacing.y = 4.0;
-            theme::row(ui, 20.0, |ui| {
+            layout::row(ui, 20.0, layout::GAP_S, |ui| {
                 ui.add_space(6.0);
                 let heading = tr.t(if ended {
                     "gui-jobs-heading-ended"
@@ -210,14 +202,12 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
                     "gui-jobs-heading-running"
                 });
                 ui.label(theme::text(&heading, 11.0, c().faint_fg, true).extra_letter_spacing(0.6));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     ui.add_space(6.0);
-                    theme::label(
+                    theme::role(
                         ui,
+                        Role::Faint,
                         crate::format::counted(tr, "gui-count-jobs", jobs.len()),
-                        12.0,
-                        c().faint_fg,
-                        false,
                     );
                 });
             });
@@ -255,8 +245,7 @@ fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
         .inner_margin(Margin::symmetric(6, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            layout::hbox_top(ui, layout::GAP_M, |ui| {
                 let width = ui.available_width() - 28.0 - 12.0;
                 ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
@@ -286,7 +275,7 @@ fn place_link(ui: &mut Ui, index: usize, title: &str) -> bool {
     let response = ui
         .horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            theme::label(ui, title, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, title);
             theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
         })
         .response;
@@ -311,8 +300,8 @@ fn place_link(ui: &mut Ui, index: usize, title: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::Theme;
     use egui::{Pos2, RawInput, Rect};
+    use leia_widgets::theme::Theme;
 
     fn job(label: &str, detail: &str) -> Job {
         Job {

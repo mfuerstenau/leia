@@ -7,6 +7,7 @@ import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.JobSession;
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
@@ -17,16 +18,20 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsParams;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.analysis.Token;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -71,6 +76,16 @@ public final class AnalysisSession extends JobSession<AnalysisView, AnalysisSess
 
     /** Where the frontend scrolled the tokens to (ADR 0153). */
     private final ScrollAnchor anchor = new ScrollAnchor();
+
+    /** The tokens' order (ADR 0170), each step's and each analysis's alike. */
+    private final ListOrder<Token> order = new ListOrder<Token>(Map.of(
+                    ListColumn.POSITION, Comparator.comparingInt(Token::position),
+                    ListColumn.TERM, Comparator.comparing(Token::term),
+                    ListColumn.DOCS, Comparator.comparingInt(this::docFreq),
+                    ListColumn.OFFSETS,
+                            Comparator.comparingInt(Token::startOffset).thenComparingInt(Token::endOffset),
+                    ListColumn.TYPE, Comparator.comparing(Token::type)))
+            .without(ListColumn.DOCS, this::withoutDocFreq);
 
     /**
      * The analysis screen, with the indexed fields of the open index, none without one, and why it
@@ -194,8 +209,44 @@ public final class AnalysisSession extends JobSession<AnalysisView, AnalysisSess
 
     /** Selects token {@code row} of the selected step, or the nearest there is. */
     public AnalysisView selectToken(int row) {
-        model.selectToken(row);
+        ordered();
+        model.selectToken(order.natural(row));
         return answer();
+    }
+
+    /**
+     * Sorts the tokens by {@code by}, or back to their own order with null (ADR 0170); each step's and
+     * each analysis's sort alike. The selection stays on its token.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a column the tokens don't show
+     */
+    public AnalysisView order(@Nullable ListColumn by, boolean descending) throws RpcException {
+        order.sort(listId(), by, descending);
+        return answer();
+    }
+
+    /** Whether the documents of the shown field with {@code token}'s term are unknown. */
+    private boolean withoutDocFreq(Token token) {
+        return model.docFreqs(List.of(token)).isEmpty();
+    }
+
+    /** The documents of the shown field with {@code token}'s term; 0 where unknown. */
+    private int docFreq(Token token) {
+        List<Integer> docFreqs = model.docFreqs(List.of(token));
+        return docFreqs.isEmpty() ? 0 : docFreqs.getFirst();
+    }
+
+    /** Brings the tokens' order up to the list shown, which another step or analysis sorts alike. */
+    private void ordered() {
+        long list = listId();
+        if (list != order.list() && order.column() != null) {
+            try {
+                order.sort(list, order.column(), order.descending());
+            } catch (RpcException e) {
+                throw new IllegalStateException("a column the tokens sorted by before", e);
+            }
+        }
+        order.update(list, model.stageTokens().orElse(List.of()), true);
     }
 
     /**
@@ -206,7 +257,8 @@ public final class AnalysisSession extends JobSession<AnalysisView, AnalysisSess
     public AnalysisView scroll(long list, int row) {
         int size = model.stageTokens().map(List::size).orElse(0);
         if (size > 0 && list == listId()) {
-            anchor.scrolled(list, model.selectedTokenIndex(), Math.clamp(row, 0, size - 1));
+            ordered();
+            anchor.scrolled(list, model.selectedTokenIndex(), order.natural(Math.clamp(row, 0, size - 1)));
         }
         return answer();
     }
@@ -303,7 +355,8 @@ public final class AnalysisSession extends JobSession<AnalysisView, AnalysisSess
 
     @Override
     protected AnalysisView view(long version) {
-        return AnalysisViews.of(model, id(), version, window, listId(), anchor, analyzing > 0, tried);
+        ordered();
+        return AnalysisViews.of(model, id(), version, window, listId(), anchor, order, analyzing > 0, tried);
     }
 
     /** The id of the tokens' list: new with each analysis and each step selected. */

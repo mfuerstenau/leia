@@ -208,13 +208,14 @@ public final class Overview {
         return view.scanning();
     }
 
-    /** The column whose header shows the sort. */
+    /** The column whose header shows the sort; none for a sort the GUI's columns ask for (ADR 0169). */
     private static int column(OverviewSort key) {
         return switch (key) {
             case NUMBER -> NUMBER_COLUMN;
             case NAME -> NAME_COLUMN;
             case TERMS -> TERMS_COLUMN;
             case STORED -> STORED_COLUMN;
+            case POSTINGS, DOC_VALUES, POINTS_VECTOR -> -1;
         };
     }
 

@@ -7,7 +7,8 @@
 
 use std::path::PathBuf;
 
-use crate::{renderer, theme::Theme, widgets::picker::FileDialog};
+use crate::{renderer, widgets::picker::FileDialog};
+use leia_widgets::theme::Theme;
 
 pub const MIN_ZOOM: f32 = 0.75;
 pub const MAX_ZOOM: f32 = 2.0;

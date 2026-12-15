@@ -78,6 +78,29 @@ fn child(ui: &mut Ui, rect: Rect, layout: Layout, clip: Rect) -> Ui {
     child
 }
 
+/// A pane's head: its title and the line below it, each cut short where it doesn't fit.
+pub fn head(ui: &mut Ui, title: &str, sub: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        crate::theme::role_cut(ui, crate::theme::Role::PaneTitle, title);
+        crate::theme::role_cut(ui, crate::theme::Role::Secondary, sub);
+    });
+}
+
+/// A pane's [`head`] with `action` at its right, such as a button; answers the action's.
+pub fn head_with<R>(ui: &mut Ui, title: &str, sub: &str, action: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_top(|ui| {
+        crate::layout::at_right_top(ui, |ui| {
+            let answer = action(ui);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                head(ui, title, sub);
+            });
+            answer
+        })
+    })
+    .inner
+}
+
 #[cfg(test)]
 mod tests {
     use egui::{Pos2, RawInput};

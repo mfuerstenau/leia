@@ -11,11 +11,9 @@
 
 use egui::{CornerRadius, Key, Modifiers, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::{num, size},
     i18n::Arg,
-    icons, keys,
     methods::{
         CancelCheck, ListCheckTargetsAgain, RunCheck, ScrollCheckOutput, SetCheckLevel,
         SetCheckThreads, StartCheckScreen, ToggleCheck, ToggleCheckAll,
@@ -29,15 +27,19 @@ use crate::{
     screens::Nav,
     session::Session,
     shell,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        jobs::{Job, job_row},
-        output::{self, Lines, Output},
-        table::{Column, HEADER, Height, ROW, Table, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
 };
+use leia_widgets::layout;
+use leia_widgets::status;
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys,
+    output::{self, Lines, Output},
+    table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
+    theme::{self, Role, Variant, c},
+};
+use leia_widgets::{button::Size, field::Select};
 
 /// How many lines of the output the view carries on either side of its anchor: more than a pane
 /// shows, as the TUI's.
@@ -171,17 +173,7 @@ impl CheckScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Check.title(tr), &tr.t("gui-check-description"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-check-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-check-not-started");
             return;
         };
         let mut asks = Vec::new();
@@ -206,13 +198,9 @@ impl CheckScreen {
 
         match view.listing {
             CheckListing::NotLoaded | CheckListing::Loading => {
-                theme::row(ui, 20.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::spinner(ui, 14.0);
-                    let text = words::opt(tr, &view.listing_text)
-                        .unwrap_or_else(|| tr.t("common-check-listing"));
-                    theme::label(ui, text, 13.0, c().muted_fg, false);
-                });
+                let text = words::opt(tr, &view.listing_text)
+                    .unwrap_or_else(|| tr.t("common-check-listing"));
+                status::busy(ui, &text);
             }
             CheckListing::Failed => {
                 let text = words::opt(tr, &view.listing_text).unwrap_or_default();
@@ -344,8 +332,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
     let running = view.check == CheckState::Running;
     let compact = theme::compact(ui);
-    theme::row(ui, 34.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 34.0, layout::GAP_S, |ui| {
         let levels: Vec<String> = view
             .levels
             .iter()
@@ -361,7 +348,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             );
         let has_levels = !levels.is_empty();
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
-            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-level"));
             let options: Vec<&str> = levels.iter().map(String::as_str).collect();
             Select::new("check-level", &current, &options)
                 .width(150.0)
@@ -385,7 +372,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             "–".to_owned()
         };
         let chosen = ui.add_enabled_ui(has_threads && !running, |ui| {
-            theme::label(ui, tr.t("common-check-threads"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-threads"));
             let options: Vec<&str> = threads.iter().map(String::as_str).collect();
             Select::new("check-threads", &current, &options)
                 .width(80.0)
@@ -424,7 +411,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         {
             asks.push(Ask::ToggleAll);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             let label = tr.t(if view.marked {
                 "gui-check-marked"
             } else {
@@ -518,8 +505,7 @@ fn status_line(ui: &mut Ui, text: &str, tone: CheckTone) {
         CheckTone::Bad => (icons::CIRCLE_X, c().red, c().red),
         CheckTone::Plain => (icons::INFO, c().muted_fg, c().fg),
     };
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    layout::row(ui, 20.0, layout::GAP_S, |ui| {
         theme::icon(ui, glyph, 15.0, color);
         theme::label(ui, text, 13.0, fg, true);
     });
@@ -620,11 +606,19 @@ fn targets(
             (i, target)
         })
         .collect();
-    let window = Window {
-        list: view.session,
-        selected: Some(cursor),
-        ..Window::whole(&items)
-    };
+    // A tree: the indexes, each with its segments under it, which sort among themselves.
+    let mut whole = WholeRows::new(&items, |(_, target): &(usize, Target<'_>), column| {
+        match (target, column) {
+            (Target::Index(index), 2) => SortKey::text(display_name(index)),
+            (Target::Segment(segment), 2) => SortKey::text(segment.target.name.as_str()),
+            (target, 3) => SortKey::opt_int(docs(target)),
+            (Target::Segment(segment), 4) => SortKey::opt_int(segment.target.size_bytes),
+            _ => SortKey::None,
+        }
+    })
+    .tree(|(_, target)| usize::from(matches!(target, Target::Segment(_))))
+    .list(view.session)
+    .selection(Some(cursor));
     let compact = theme::compact(ui);
     let (target_title, docs_title, size_title) = (
         tr.t("gui-check-col-target"),
@@ -632,18 +626,18 @@ fn targets(
         tr.t("common-column-size"),
     );
     let full = [
-        Column::left("", Width::Fixed(28.0)),
-        Column::left("", Width::Fixed(22.0)),
+        Column::spacer(Width::Fixed(28.0)),
+        Column::spacer(Width::Fixed(22.0)),
         Column::left(&target_title, Width::Fixed(220.0)),
         Column::right(&docs_title, Width::Fixed(72.0)),
         Column::right(&size_title, Width::Fixed(92.0)),
-        Column::left("", Width::Fixed(24.0)),
-        Column::left("", Width::Fill(1.0)),
+        Column::spacer(Width::Fixed(24.0)),
+        Column::spacer(Width::Fill(1.0)),
     ];
     // Below the compact width: no detail column.
     let narrow = [
-        Column::left("", Width::Fixed(28.0)),
-        Column::left("", Width::Fixed(22.0)),
+        Column::spacer(Width::Fixed(28.0)),
+        Column::spacer(Width::Fixed(22.0)),
         Column::left(&target_title, Width::Fill(1.0)),
         Column::right(&docs_title, Width::Fixed(64.0)),
         Column::right(&size_title, Width::Fixed(92.0)),
@@ -652,9 +646,11 @@ fn targets(
     let table = Table::new("check-targets", columns).height(height);
     let id = table.id();
     let mut toggle = None;
-    let answer = table.show_copyable(
+    let mut answer = TableResponse::default();
+    table.show_copyable(
         ui,
-        &window,
+        &mut whole,
+        &mut answer,
         |ui, (i, target), column, _| match (target, column) {
             (Target::Index(index), 0) => {
                 if mark_box(ui, index.mark, !running).clicked() {
@@ -680,16 +676,16 @@ fn targets(
             }
             (Target::Segment(segment), 2) => {
                 ui.add_space(18.0);
-                theme::truncated(ui, &segment.target.name, 12.0, c().fg, false);
+                theme::role_cut(ui, Role::Small, &segment.target.name);
             }
             (_, 3) => {
                 if let Some(docs) = docs(target) {
-                    theme::label(ui, num(tr, docs), 12.0, c().fg, false);
+                    theme::role(ui, Role::Small, num(tr, docs));
                 }
             }
             (Target::Segment(segment), 4) => {
                 if let Some(bytes) = segment.target.size_bytes {
-                    theme::label(ui, size(tr, bytes), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, size(tr, bytes));
                 }
             }
             (target, 6) => {

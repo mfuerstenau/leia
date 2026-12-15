@@ -787,3 +787,17 @@ Goal: an index opened in the GUI shows its contents at once, not the Open place'
 
 - [x] An open from the Open place goes to the overview, or to the commits without a reader (`after_open` in `main.rs`); `--screen open --open` stays, for the shot `open-opened`
 - [x] Checked by screenshots with a reader, without one, and with `--screen open`
+
+## The GUI's widget library, every column sorting (ADR 0169, ADR 0170)
+
+Goal: the GUI's shared widgets as a library crate of standardized components, every titled column of a table sorting, and more rows loaded through the table's callbacks. Branch `refactor/gui-widget-library`.
+
+- [x] A Cargo workspace: `leia-widgets` in `leia-egui/widgets/` (egui only): the theme and fonts, icons, keys, input, the table, split, bands, bar, button, field, dialog, popover, alert, states, output, text selection and recent entries; `Words`/`Text` for its texts, mapped to `gui-*` keys by the app; screenshots unchanged by the moves
+- [x] Table: `TableSource` and `TableEvents` (`select`, `activate`, `sort`, `load`, `stop_sorting`), `WholeRows` (sorts itself, a tree's siblings under their parent) and `Windowed` (the session's sort, the sorting row with Stop); `SortKey` with natural text; Alt+S and Alt+Shift+S
+- [x] The whole lists sort in the GUI: commits, segments, the check's tree, runtimes, jars, top terms, the terms' fields, neighbours, top values, the term vector, recall, clauses, like terms, the browser; `OverviewSort` gains `POSTINGS`, `DOC_VALUES`, `POINTS_VECTOR`, `DocumentsSort` `FLAGS`, `NORM`, `VALUE`
+- [x] Client: `ListOrder` (comparators per `ListColumn`, `without`, `tree`, `own`, the cap of 1,000,000 rows, `client-sort-too-many`); `orderTerms`, `orderSearch`, `orderAnalysis`; the lists loaded whole through the models' paging before each view (`ViewSession.beforeView`); `SearchHitList.ranks`
+- [x] GUI: `list_sort.rs`, the windowed lists of the terms, search and analysis on `order*`; the patterns screen's list that loads whole to sort; a wire test over a Lucene 9 index; the shots `terms-sorted` and `commits-sorted`
+- [x] Docs: ADR 0169, ADR 0170, AGENTS.md, `features.md`, the READMEs
+- [x] Round 2: `layout` (`hbox`, `hbox_top`, `vbox`, the gaps `GAP_XS` to `GAP_XL`, `at_right`, `cell`), text roles (`theme::Role`), `details` (`section`, `Props`), `status` (`outcome`, `note`), `bands::head`, `table::caption`, `alert::strip`, `theme::mono`; every screen moved onto them by a script for the boxes and roles, and by hand for the copied helpers; checked against the shots of round 1
+- [x] Round 3: what still drew the library's shapes by hand moves onto it (`layout::at_right`, `flow`, `details::section_with`, `status::hint`, `theme::role_wrap` and `Role::Label`, `alert::panel`, `output::lines`), the app outside its screens included; checked against the shots of round 2
+- [x] Round 4: the text calls that are a role's go through it, `theme::row` gives way to `layout::row`, and the shapes copied between screens become the library's (`popover::frame`, `menu`, `menu_head`, `dialog::frame`, `close_button`, `footer`, `status::busy`, `busy_hint`, `theme::inset`, `tile`, `layout::cell_right`), with the app's `screens::starting`; checked against the shots of round 3

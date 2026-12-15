@@ -15,7 +15,6 @@ use crate::widgets::browser::Browse;
 use crate::{
     format::{expand_tilde, tilde},
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{AddJars, GetJars},
     protocol::{
         AddJarsParams, AddJarsResult, GetJarsParams, GetJarsResult, JarComponents, PathFileKind,
@@ -23,14 +22,16 @@ use crate::{
     },
     rpc::{Call, Client, Pending, RpcError},
     screens::Nav,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        path::{PathField, PathLook},
-        states::empty_state,
-        table::{Column, Height, Table, Width, Window},
-    },
+    widgets::path::{PathField, PathLook},
 };
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys,
+    states::empty_state,
+    table::{Column, Height, SortKey, Table, WholeRows, Width},
+    theme::{self, Variant, c},
+};
+use leia_widgets::{details::Props, layout, theme::Role};
 
 /// What the jars' button picks: a jar, or a folder of them.
 const JAR: Browse = Browse::Open {
@@ -214,18 +215,16 @@ impl JarsScreen {
             .filter(|_| self.sent.as_deref() == Some(self.path.text.trim()))
             .cloned();
         let mut go = false;
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("gui-jars-add"), 13.0, c().fg, true);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("gui-jars-add"));
             let (adding_label, example, pick_title) = (
                 tr.t("gui-jars-adding"),
                 tr.t("gui-jars-path-example"),
                 tr.t("gui-jars-pick-title"),
             );
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            layout::hbox_top(ui, layout::GAP_M, |ui| {
                 let button_width =
-                    crate::widgets::button::Button::new(&adding_label).width(ui) + 12.0;
+                    leia_widgets::button::Button::new(&adding_label).width(ui) + 12.0;
                 let asked = ui
                     .allocate_ui(
                         egui::vec2(ui.available_width() - button_width, 40.0),
@@ -263,14 +262,13 @@ impl JarsScreen {
             });
             match &failed {
                 Some(error) => {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                    layout::hbox(ui, layout::GAP_S, |ui| {
                         theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                        theme::paragraph(ui, error.text(tr), 12.0, c().red);
+                        theme::role_wrap(ui, Role::Error, error.text(tr));
                     });
                 }
                 None => {
-                    theme::label(ui, tr.t("gui-jars-hint"), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, tr.t("gui-jars-hint"));
                 }
             }
         });
@@ -298,8 +296,9 @@ impl JarsScreen {
                 };
                 let chevron = theme::icon(ui, glyph, 14.0, c().muted_fg);
                 let title = theme::label(ui, tr.t("gui-jars-chain-title"), 14.0, c().fg, true);
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Secondary,
                     tr.t_args(
                         "gui-jars-chain-summary",
                         &[
@@ -310,9 +309,6 @@ impl JarsScreen {
                             Arg::text("folder", tilde(folder)),
                         ],
                     ),
-                    12.0,
-                    c().muted_fg,
-                    false,
                 );
                 chevron.union(title)
             })
@@ -356,12 +352,12 @@ pub fn split(jars: &[String], chain: Option<&str>) -> (Vec<Jar>, Vec<Jar>) {
 /// The jars added, or what shows there before any is.
 fn added_list(ui: &mut Ui, jars: &[Jar]) {
     let tr = &crate::words::tr(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+    layout::hbox(ui, 10.0, |ui| {
         theme::label(ui, tr.t("gui-jars-added"), 14.0, c().fg, true);
         if !jars.is_empty() {
-            theme::label(
+            theme::role(
                 ui,
+                Role::Secondary,
                 tr.t_args(
                     "gui-jars-added-summary",
                     &[Arg::text(
@@ -369,9 +365,6 @@ fn added_list(ui: &mut Ui, jars: &[Jar]) {
                         crate::format::counted(tr, "common-count-jars", jars.len()),
                     )],
                 ),
-                12.0,
-                c().muted_fg,
-                false,
             );
         }
     });
@@ -404,23 +397,31 @@ fn jar_table(ui: &mut Ui, id: &str, jars: &[Jar], height: Height) {
         Column::left(&folder, Width::Fill(1.0)),
     ];
     let columns: &[Column<'_>] = if compact { &narrow } else { &full };
+    let mut rows = WholeRows::new(jars, move |jar: &Jar, column| {
+        match if compact { column + 1 } else { column } {
+            0 => SortKey::int(jar.number),
+            1 => SortKey::text(jar.name.as_str()),
+            _ => SortKey::text(jar.folder.as_str()),
+        }
+    });
     Table::new(id, columns)
         .height(height)
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(jars),
+            &mut rows,
+            &mut (),
             |ui, jar, column, _| {
                 let column = if compact { column + 1 } else { column };
                 match column {
                     0 => {
-                        theme::label(ui, jar.number.to_string(), 12.0, c().faint_fg, false);
+                        theme::role(ui, Role::Faint, jar.number.to_string());
                     }
                     1 => {
-                        theme::truncated(ui, &jar.name, 13.0, c().fg, false);
+                        theme::role_cut(ui, Role::Body, &jar.name);
                     }
                     _ => {
-                        theme::truncated(ui, &jar.folder, 12.0, c().muted_fg, false);
+                        theme::role_cut(ui, Role::Secondary, &jar.folder);
                     }
                 }
             },
@@ -440,25 +441,17 @@ fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
     let (title, lines) = outcome(tr, result);
     let loaded = !result.jars.is_empty();
     theme::card(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox_top(ui, layout::GAP_M, |ui| {
             let (glyph, color) = if loaded {
                 (icons::CHECK, c().green)
             } else {
                 (icons::INFO, c().muted_fg)
             };
             theme::icon(ui, glyph, 16.0, color);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                theme::label(ui, &title, 13.0, c().fg, true);
+            layout::vbox(ui, 6.0, |ui| {
+                theme::role(ui, Role::Strong, &title);
                 for (kind, names) in &lines {
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.allocate_ui(egui::vec2(110.0, 16.0), |ui| {
-                            theme::label(ui, kind, 12.0, c().muted_fg, false);
-                        });
-                        theme::paragraph(ui, names, 12.0, c().fg);
-                    });
+                    Props::new(110.0).wrap().row(ui, kind, names);
                 }
             });
         });

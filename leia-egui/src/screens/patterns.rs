@@ -9,24 +9,30 @@ use egui::{Align, Frame, Layout, Margin, Stroke, Ui, vec2};
 
 use crate::{
     format::num,
-    icons, keys,
     rpc::{Call, Method, Pending},
     screens::Nav,
-    theme::{self, Tone, Variant, c},
     widgets::{
-        alert::{self, Kind},
         browser::Browse,
-        dialog::Dialog,
-        field::{self, TextField},
         jobs::{self, Job},
-        output::{self, Lines, Output},
         path::{PathField, PathLook},
-        popover::{self, FormAnswer},
-        split,
-        states::{self, Action},
-        table::{Column, Height, RowState, Table, Width, Window},
     },
 };
+use leia_widgets::{
+    alert::{self, Kind},
+    dialog::Dialog,
+    field::{self, TextField},
+    icons, keys,
+    output::{self, Lines, Output},
+    popover::{self, FormAnswer},
+    split,
+    states::{self, Action},
+    table::{
+        Column, Height, RowState, Sort, SortKey, Sorting, Table, TableResponse, WholeRows, Width,
+        Windowed,
+    },
+    theme::{self, Tone, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pattern {
@@ -296,6 +302,11 @@ pub struct FakeTerms {
     selected: Option<usize>,
     /// The row asked for, whether it is a selection or a scroll, and when it is answered.
     pending: Option<(usize, bool, Instant)>,
+    /// The sort asked for, and the rows by position once it is done.
+    sort: Option<Sort>,
+    order: Option<Vec<usize>>,
+    /// While the list loads whole to be sorted: when the next rows come.
+    sorting: Option<Instant>,
 }
 
 impl FakeTerms {
@@ -313,6 +324,9 @@ impl FakeTerms {
                 .collect(),
             selected: Some(selected),
             pending: None,
+            sort: None,
+            order: None,
+            sorting: None,
         }
     }
 
@@ -336,8 +350,49 @@ impl FakeTerms {
         self.pending = Some((row, false, Instant::now() + DELAY));
     }
 
-    /// Seeks the first term from `prefix` on: another list.
+    /// Stops a sort that loads the list: it keeps its order.
+    pub fn stop_sort(&mut self) {
+        if self.sorting.take().is_some() {
+            self.sort = self.order.as_ref().and(self.sort);
+        }
+    }
+
+    /// What a table asked of the list.
+    pub fn answer_table(&mut self, answer: &TableResponse) {
+        if let Some(row) = answer.select {
+            self.select(row);
+        }
+        if let Some(row) = answer.load {
+            self.scroll(row);
+        }
+        if let Some(sort) = answer.sort {
+            self.sort(sort);
+        }
+        if answer.stop_sorting {
+            self.stop_sort();
+        }
+    }
+
+    /// Sorts the list as a title or the keys ask: leia's client loads it whole first, a page at a
+    /// time, then orders it (ADR 0170); the selection stays on its term.
+    pub fn sort(&mut self, sort: Sort) {
+        self.sort = Some(sort);
+        self.sorting = Some(Instant::now() + DELAY);
+    }
+
+    /// The term at `position` in the order shown.
+    fn natural(&self, position: usize) -> usize {
+        self.order
+            .as_ref()
+            .and_then(|order| order.get(position).copied())
+            .unwrap_or(position)
+    }
+
+    /// Seeks the first term from `prefix` on: another list, in term order.
     pub fn seek(&mut self, prefix: &str) {
+        self.sort = None;
+        self.order = None;
+        self.sorting = None;
         let at = (0..TOTAL).collect::<Vec<_>>();
         let row = at.partition_point(|r| term(*r).term.as_str() < prefix);
         self.list += 1;
@@ -347,6 +402,17 @@ impl FakeTerms {
 
     /// Takes the answer that is due; answers whether one was.
     pub fn poll(&mut self, now: Instant) -> bool {
+        if let Some(due) = self.sorting
+            && due <= now
+        {
+            self.loaded = (self.loaded + 1600).min(TOTAL);
+            if self.loaded < TOTAL {
+                self.sorting = Some(now + DELAY);
+            } else {
+                self.order_rows();
+            }
+            return true;
+        }
         match self.pending {
             Some((row, select, due)) if due <= now => {
                 self.pending = None;
@@ -358,7 +424,30 @@ impl FakeTerms {
     }
 
     pub fn busy(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.sorting.is_some()
+    }
+
+    /// The list loaded whole: ordered by the sort, the selection on its term.
+    fn order_rows(&mut self) {
+        self.sorting = None;
+        let selected = self.selected.map(|s| self.natural(s));
+        let Some(sort) = self.sort else {
+            return;
+        };
+        let terms: Vec<Term> = (0..TOTAL).map(term).collect();
+        let keys: Vec<SortKey<'_>> = terms
+            .iter()
+            .map(|t| match sort.column {
+                0 => SortKey::int(t.row),
+                1 => SortKey::text(t.term.as_str()),
+                2 => SortKey::int(t.docs),
+                _ => SortKey::int(t.freq),
+            })
+            .collect();
+        let order = leia_widgets::table::sort::order(&keys, sort.descending);
+        self.selected = selected.and_then(|n| order.iter().position(|&i| i == n));
+        self.order = Some(order);
+        self.answer(self.selected.unwrap_or(0), true);
     }
 
     fn answer(&mut self, row: usize, select: bool) {
@@ -369,25 +458,25 @@ impl FakeTerms {
         let row = row.min(self.loaded - 1);
         self.offset = row.saturating_sub(self.window);
         let end = (row + self.window + 1).min(self.loaded);
-        self.rows = (self.offset..end).map(term).collect();
+        self.rows = (self.offset..end).map(|p| term(self.natural(p))).collect();
         if select {
             self.selected = Some(row);
         }
     }
 
-    pub fn window(&self) -> Window<'_, Term> {
-        Window {
-            list: self.list,
-            offset: self.offset,
-            rows: &self.rows,
-            size: self.loaded,
-            selected: self.selected,
-            more: self.loaded < TOTAL,
-        }
+    pub fn window(&self) -> Windowed<'_, Term> {
+        let sorting = self.sorting.map(|_| Sorting::Loading {
+            loaded: self.loaded as u64,
+            total: Some(TOTAL as u64),
+        });
+        Windowed::new(self.list, self.offset, &self.rows, self.loaded)
+            .selection(self.selected)
+            .more(self.loaded < TOTAL && sorting.is_none())
+            .sorted(if sorting.is_some() { None } else { self.sort }, sorting)
     }
 
     pub fn selected(&self) -> Option<Term> {
-        self.selected.map(term)
+        self.selected.map(|s| term(self.natural(s)))
     }
 }
 
@@ -593,8 +682,7 @@ impl PatternsScreen {
             "A long report as a window of lines around an anchor, scrolled by the screen.",
         );
         let half = (ui.available_width() - 24.0) / 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(half);
                 ui.spacing_mut().item_spacing.y = 10.0;
@@ -641,21 +729,15 @@ impl PatternsScreen {
         let width = ui.available_width();
         let left = (width - 24.0) * 0.594;
         let right = width - 24.0 - left;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(left);
                 ui.spacing_mut().item_spacing.y = 10.0;
                 self.seek_line(ui, left);
                 let table = Table::new("terms", &TERM_COLUMNS).height(Height::Fixed(520.0));
                 self.focus_once(ui, table.id());
-                let answer = table.show(ui, &self.terms.window(), term_cell);
-                if let Some(row) = answer.select {
-                    self.terms.select(row);
-                }
-                if let Some(row) = answer.scroll {
-                    self.terms.scroll(row);
-                }
+                let answer = table.collect(ui, &mut self.terms.window(), term_cell);
+                self.terms.answer_table(&answer);
                 let w = self.terms.window();
                 let more = if w.more { "more below" } else { "the end" };
                 caption(
@@ -670,18 +752,13 @@ impl PatternsScreen {
             ui.vertical(|ui| {
                 ui.set_width(right);
                 ui.spacing_mut().item_spacing.y = 10.0;
-                theme::row(ui, 34.0, |ui| {
-                    theme::label(ui, "Scrolled above the slice", 13.0, c().fg, true)
+                layout::row(ui, 34.0, layout::GAP_S, |ui| {
+                    theme::role(ui, Role::Strong, "Scrolled above the slice")
                 });
                 let answer = Table::new("terms/past", &TERM_COLUMNS)
                     .height(Height::Fixed(520.0))
-                    .show(ui, &self.past.window(), term_cell);
-                if let Some(row) = answer.select {
-                    self.past.select(row);
-                }
-                if let Some(row) = answer.scroll {
-                    self.past.scroll(row);
-                }
+                    .collect(ui, &mut self.past.window(), term_cell);
+                self.past.answer_table(&answer);
                 caption(
                     ui,
                     "The rows outside the slice wait as placeholders until leia sends the rows \
@@ -695,8 +772,7 @@ impl PatternsScreen {
     }
 
     fn seek_line(&mut self, ui: &mut Ui, width: f32) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::hbox(ui, layout::GAP_S, |ui| {
             let select_width = 112.0;
             let response = TextField::new("seek", &mut self.seek)
                 .hint("Seek a term…")
@@ -825,7 +901,7 @@ impl PatternsScreen {
         let field = &mut self.field;
         let postings = &mut self.postings;
         let mut table_id = None;
-        let ((select, scroll), ()) = split::split(
+        let (answer, ()) = split::split(
             ui,
             "terms",
             340.0,
@@ -833,8 +909,7 @@ impl PatternsScreen {
             |ui| {
                 ui.spacing_mut().item_spacing.y = 10.0;
                 let width = ui.available_width();
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     TextField::new("split-seek", seek)
                         .hint("Seek a term…")
                         .lead(icons::SEARCH)
@@ -849,48 +924,53 @@ impl PatternsScreen {
                 let table = Table::new("split-terms", &SHORT_TERM_COLUMNS)
                     .height(Height::Fixed(if compact { 230.0 } else { 560.0 }));
                 table_id = Some(table.id());
-                let answer = table.show(ui, &terms.window(), short_term_cell);
-                (answer.select, answer.scroll)
+                // Without the # column: its sorts are the list's, a column on.
+                let mut window = terms.window();
+                window.sort = window.sort.map(|s| Sort {
+                    column: s.column.saturating_sub(1),
+                    ..s
+                });
+                let mut answer = table.collect(ui, &mut window, short_term_cell);
+                answer.sort = answer.sort.map(|s| Sort {
+                    column: s.column + 1,
+                    ..s
+                });
+                answer
             },
             |ui| {
                 ui.spacing_mut().item_spacing.y = 12.0;
-                theme::row(ui, 40.0, |ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::label(ui, &selected.term, 16.0, c().fg, true);
-                        theme::label(
+                layout::row(ui, 40.0, layout::GAP_S, |ui| {
+                    layout::vbox(ui, 2.0, |ui| {
+                        theme::role(ui, Role::PaneTitle, &selected.term);
+                        theme::role(
                             ui,
+                            Role::Secondary,
                             format!(
                                 "body · {} documents · {} occurrences",
                                 num(tr, selected.docs as usize),
                                 num(tr, selected.freq as usize)
                             ),
-                            12.0,
-                            c().muted_fg,
-                            false,
                         );
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
                         theme::small_button(ui, "Search", Variant::Outline);
                     });
                 });
-                let window = Window {
-                    selected: *postings,
-                    ..Window::whole(&POSTINGS)
-                };
+                let mut rows =
+                    WholeRows::new(&POSTINGS, |posting: &Posting, column| match column {
+                        0 => SortKey::int(posting.doc),
+                        1 => SortKey::int(posting.freq),
+                        _ => SortKey::text(posting.positions),
+                    })
+                    .selection(*postings);
                 let answer =
-                    Table::new("postings", &POSTING_COLUMNS).show(ui, &window, posting_cell);
+                    Table::new("postings", &POSTING_COLUMNS).collect(ui, &mut rows, posting_cell);
                 if let Some(row) = answer.select {
                     *postings = Some(row);
                 }
             },
         );
-        if let Some(row) = select {
-            self.terms.select(row);
-        }
-        if let Some(row) = scroll {
-            self.terms.scroll(row);
-        }
+        self.terms.answer_table(&answer);
         if let Some(id) = table_id {
             self.focus_once(ui, id);
         }
@@ -929,7 +1009,19 @@ impl PatternsScreen {
         Table::new("fields", &FIELD_COLUMNS)
             .row_height(35.0)
             .static_rows()
-            .show(ui, &Window::whole(&OVERVIEW_FIELDS), field_cell);
+            .show(
+                ui,
+                &mut WholeRows::new(
+                    &OVERVIEW_FIELDS,
+                    |field: &OverviewField, column| match column {
+                        0 => SortKey::text(field.name),
+                        1 => SortKey::text(field.kind),
+                        _ => SortKey::text(field.terms),
+                    },
+                ),
+                &mut (),
+                field_cell,
+            );
     }
 
     // --- Errors ---------------------------------------------------------------------------------
@@ -968,7 +1060,7 @@ impl PatternsScreen {
             "At the field it belongs to (INVALID_QUERY)",
             |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                theme::label(ui, "Query", 13.0, c().fg, true);
+                theme::role(ui, Role::Strong, "Query");
                 let refused = self.query == "title:(foo";
                 TextField::new("query", &mut self.query)
                     .lead(icons::SEARCH)
@@ -1038,8 +1130,7 @@ impl PatternsScreen {
             "A list with nothing in it, a list on its way, and a place that can't be entered yet.",
         );
         let half = (ui.available_width() - 24.0) / 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             state_card(ui, half, "Empty", true, |ui| {
                 ui.add_space(64.0);
                 states::empty_state(
@@ -1052,14 +1143,11 @@ impl PatternsScreen {
             });
             state_card(ui, half, "Loading", false, |ui| {
                 ui.add_space(4.0);
-                let loading: Window<'_, Term> = Window {
-                    size: 5,
-                    ..Window::whole(&[])
-                };
+                let mut loading = Windowed::<Term>::placeholders(5);
                 Table::new("loading", &LOADING_COLUMNS)
                     .row_height(33.0)
                     .static_rows()
-                    .show(ui, &loading, |_, _, _, _| {});
+                    .show(ui, &mut loading, &mut (), |_, _, _, _| {});
             });
         });
         theme::section_title(
@@ -1094,8 +1182,7 @@ impl PatternsScreen {
             ),
         ];
         for pair in reasons.chunks(2) {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 24.0;
+            layout::hbox_top(ui, layout::GAP_XL, |ui| {
                 for (glyph, title, body, actions) in pair {
                     ui.vertical(|ui| {
                         ui.set_width(half);
@@ -1125,8 +1212,7 @@ impl PatternsScreen {
     // --- A popup form ----------------------------------------------------------------------------
     fn popover_page(&mut self, ui: &mut Ui) {
         theme::page_header(ui, "Search", "demo · body");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox(ui, layout::GAP_M, |ui| {
             if let Some(mode) = theme::segmented(ui, &MODES, self.mode) {
                 self.mode = mode;
             }
@@ -1135,8 +1221,7 @@ impl PatternsScreen {
                 .show(ui);
         });
         let open = std::mem::take(&mut self.open_once);
-        theme::row(ui, 32.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::row(ui, 32.0, layout::GAP_S, |ui| {
             let parser = popover::popover_button(ui, "Parser");
             let draft = &mut self.draft;
             match popover::popover_form(
@@ -1159,17 +1244,26 @@ impl PatternsScreen {
             ] {
                 let button = popover::popover_button(ui, name);
                 popover::popover_form(ui, &button, name, description, 320.0, false, |ui| {
-                    theme::paragraph(ui, "Not on this test screen.", 13.0, c().muted_fg);
+                    theme::role_wrap(ui, Role::Label, "Not on this test screen.");
                 });
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                theme::label(ui, "412 hits", 12.0, c().muted_fg, false);
+            layout::at_right(ui, layout::GAP_S, |ui| {
+                theme::role(ui, Role::Secondary, "412 hits");
             });
         });
         Table::new("hits", &HIT_COLUMNS)
             .row_height(33.0)
             .static_rows()
-            .show(ui, &Window::whole(&HITS), hit_cell);
+            .show(
+                ui,
+                &mut WholeRows::new(&HITS, |hit: &Hit, column| match column {
+                    0 => SortKey::int(hit.doc),
+                    1 => SortKey::float(f64::from(hit.score)),
+                    _ => SortKey::text(hit.title),
+                }),
+                &mut (),
+                hit_cell,
+            );
     }
 }
 
@@ -1187,19 +1281,12 @@ fn parser_rows(ui: &mut Ui, draft: &mut Parser) {
     popover::form_row(ui, "Phrase slop", |ui| {
         TextField::new("slop", &mut draft.slop).width(80.0).show(ui);
     });
-    theme::row(ui, 36.0, |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            theme::label(ui, "Leading wildcard", 13.0, c().fg, false);
-            theme::label(
-                ui,
-                "*ing reads every term of the field.",
-                12.0,
-                c().muted_fg,
-                false,
-            );
+    layout::row(ui, 36.0, layout::GAP_S, |ui| {
+        layout::vbox(ui, 2.0, |ui| {
+            theme::role(ui, Role::Body, "Leading wildcard");
+            theme::role(ui, Role::Secondary, "*ing reads every term of the field.");
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_S, |ui| {
             if theme::switch(ui, draft.wildcard).clicked() {
                 draft.wildcard = !draft.wildcard;
             }
@@ -1215,14 +1302,14 @@ const TERM_COLUMNS: [Column<'static>; 5] = [
     Column::right("Docs", Width::Fixed(90.0)),
     Column::right("Frequency", Width::Fixed(90.0)),
     // Room for the scroll bar.
-    Column::left("", Width::Fixed(12.0)),
+    Column::spacer(Width::Fixed(12.0)),
 ];
 
 const SHORT_TERM_COLUMNS: [Column<'static>; 4] = [
     Column::left("Term", Width::Fill(1.0)),
     Column::right("Docs", Width::Fixed(80.0)),
     Column::right("Frequency", Width::Fixed(80.0)),
-    Column::left("", Width::Fixed(12.0)),
+    Column::spacer(Width::Fixed(12.0)),
 ];
 
 const LOADING_COLUMNS: [Column<'static>; 3] = [
@@ -1242,8 +1329,8 @@ fn term_color(state: RowState, normal: egui::Color32) -> egui::Color32 {
 fn term_cell(ui: &mut Ui, term: &Term, column: usize, state: RowState) {
     let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(tr, term.row), 12.0, c().faint_fg, false),
-        1 => theme::label(ui, &term.term, 13.0, c().fg, false),
+        0 => theme::role(ui, Role::Faint, num(tr, term.row)),
+        1 => theme::role(ui, Role::Body, &term.term),
         2 => theme::label(
             ui,
             num(tr, term.docs as usize),
@@ -1330,7 +1417,7 @@ const POSTINGS: [Posting; 10] = [
 const POSTING_COLUMNS: [Column<'static>; 4] = [
     Column::left("Document", Width::Fixed(90.0)),
     Column::right("Freq", Width::Fixed(60.0)),
-    Column::left("", Width::Fixed(24.0)),
+    Column::spacer(Width::Fixed(24.0)),
     Column::left("Positions", Width::Fill(1.0)),
 ];
 
@@ -1338,7 +1425,7 @@ fn posting_cell(ui: &mut Ui, posting: &Posting, column: usize, state: RowState) 
     let tr = &crate::words::tr(ui.ctx());
     match column {
         0 => {
-            theme::label(ui, num(tr, posting.doc), 13.0, c().fg, false);
+            theme::role(ui, Role::Body, num(tr, posting.doc));
             if posting.doc == 58 {
                 theme::badge(ui, "deleted", Tone::Warning);
             }
@@ -1412,7 +1499,7 @@ fn field_cell(ui: &mut Ui, field: &OverviewField, column: usize, _: RowState) {
             theme::label(ui, field.name, 13.0, c().fg, field.name == "body");
         }
         1 => {
-            theme::label(ui, field.kind, 13.0, c().muted_fg, false);
+            theme::role(ui, Role::Label, field.kind);
         }
         _ => match field.terms {
             "queued" => {
@@ -1424,7 +1511,7 @@ fn field_cell(ui: &mut Ui, field: &OverviewField, column: usize, _: RowState) {
             terms => {
                 // Right to left: the spinner at the edge.
                 theme::spinner(ui, 13.0);
-                theme::label(ui, terms, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, terms);
             }
         },
     }
@@ -1472,16 +1559,16 @@ const HITS: [Hit; 6] = [
 const HIT_COLUMNS: [Column<'static>; 4] = [
     Column::left("Document", Width::Fixed(110.0)),
     Column::right("Score", Width::Fixed(90.0)),
-    Column::left("", Width::Fixed(24.0)),
+    Column::spacer(Width::Fixed(24.0)),
     Column::left("title", Width::Fill(1.0)),
 ];
 
 fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
     let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(tr, hit.doc), 13.0, c().fg, false),
-        1 => theme::label(ui, format!("{:.2}", hit.score), 13.0, c().muted_fg, false),
-        3 => theme::label(ui, hit.title, 13.0, c().muted_fg, false),
+        0 => theme::role(ui, Role::Body, num(tr, hit.doc)),
+        1 => theme::role(ui, Role::Label, format!("{:.2}", hit.score)),
+        3 => theme::role(ui, Role::Label, hit.title),
         _ => return,
     };
 }
@@ -1490,12 +1577,11 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
 
 /// A number with its thousands apart, as the frames write it.
 fn caption(ui: &mut Ui, text: &str) {
-    theme::paragraph(ui, text, 12.0, c().faint_fg);
+    theme::role_wrap(ui, Role::Faint, text);
 }
 
 fn section(ui: &mut Ui, title: &str, description: &str, add: impl FnOnce(&mut Ui)) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 12.0;
+    layout::vbox(ui, layout::GAP_M, |ui| {
         theme::section_title(ui, title, description);
         add(ui);
     });
@@ -1643,6 +1729,42 @@ mod tests {
         assert_eq!(window.selected, Some(2090));
         assert_eq!(window.offset, 1400);
         assert_eq!(window.rows[0].row, 1400);
+    }
+
+    #[test]
+    fn a_sort_loads_the_list_whole_then_orders_it_with_the_selection_on_its_term() {
+        let mut terms = FakeTerms::new(200, 10);
+        let chosen = term(10).term;
+        terms.sort(Sort::descending(2));
+        assert_eq!(
+            terms.window().sorting,
+            Some(Sorting::Loading {
+                loaded: 200,
+                total: Some(TOTAL as u64)
+            })
+        );
+        let mut now = Instant::now();
+        while terms.busy() {
+            now += DELAY;
+            terms.poll(now);
+        }
+        let window = terms.window();
+        assert_eq!(window.sort, Some(Sort::descending(2)));
+        assert_eq!(window.sorting, None);
+        assert_eq!(window.size, TOTAL);
+        assert!(window.rows.windows(2).all(|w| w[0].docs >= w[1].docs));
+        let at = window.selected.unwrap() - window.offset;
+        assert_eq!(window.rows[at].term, chosen);
+    }
+
+    #[test]
+    fn a_seek_returns_a_sorted_list_to_term_order() {
+        let mut terms = FakeTerms::new(TOTAL, 10);
+        terms.sort(Sort::by(1));
+        terms.poll(Instant::now() + DELAY);
+        terms.seek("d");
+        terms.poll(Instant::now() + 2 * DELAY);
+        assert_eq!(terms.window().sort, None);
     }
 
     #[test]

@@ -360,7 +360,7 @@ fn summary_frame(
 #[test]
 fn the_merge_hints_count_shows_only_with_hints_and_a_click_answers() {
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+    leia_widgets::theme::apply(&ctx, leia_widgets::theme::Theme::ZincDark, true);
     let (none, clicked) = summary_frame(&ctx, &[], vec![]);
     assert_eq!(none.height(), 0.0, "no room without hints");
     assert!(!clicked);
@@ -450,7 +450,7 @@ fn the_disk_usage_shows_its_size_and_files_with_its_words() {
     assert_eq!(disk_detail(&tr, &usage), "117.2 KiB · 5 files");
     assert_eq!(tr.t("common-commits-disk-usage"), "Disk usage");
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+    leia_widgets::theme::apply(&ctx, leia_widgets::theme::Theme::ZincDark, true);
     for width in [400.0, 200.0] {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(

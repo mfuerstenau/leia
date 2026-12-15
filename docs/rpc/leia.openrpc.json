@@ -3165,6 +3165,51 @@
       "x-leia-side": "client"
     },
     {
+      "name": "orderTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "column",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/TermsColumn"
+          }
+        },
+        {
+          "name": "by",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ListColumn"
+          }
+        },
+        {
+          "name": "descending",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/TermsOrderParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startDocumentsScreen",
       "paramStructure": "by-name",
       "params": [
@@ -4868,6 +4913,51 @@
       "x-leia-side": "client"
     },
     {
+      "name": "orderSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchList"
+          }
+        },
+        {
+          "name": "by",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ListColumn"
+          }
+        },
+        {
+          "name": "descending",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchOrderParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startAnalysisScreen",
       "paramStructure": "by-name",
       "params": [
@@ -5202,6 +5292,44 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/AnalysisScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "orderAnalysis",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "by",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ListColumn"
+          }
+        },
+        {
+          "name": "descending",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisOrderParams"
       },
       "x-leia-side": "client"
     },
@@ -7217,6 +7345,26 @@
         ],
         "additionalProperties": false
       },
+      "AnalysisOrderParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ListColumn"
+          },
+          "descending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "descending"
+        ],
+        "additionalProperties": false
+      },
       "AnalysisRowParams": {
         "type": "object",
         "properties": {
@@ -7388,6 +7536,9 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -10395,7 +10546,10 @@
         "type": "string",
         "enum": [
           "NUMBER",
-          "NAME"
+          "NAME",
+          "FLAGS",
+          "NORM",
+          "VALUE"
         ]
       },
       "DocumentsStepParams": {
@@ -13931,6 +14085,30 @@
         ],
         "additionalProperties": false
       },
+      "ListColumn": {
+        "type": "string",
+        "enum": [
+          "TERM",
+          "DOC_FREQ",
+          "TOTAL_TERM_FREQ",
+          "DOC",
+          "FREQ",
+          "VALUE",
+          "SEGMENTS",
+          "CELL",
+          "POINTS",
+          "NODE",
+          "RANK",
+          "SCORE",
+          "SORT_VALUES",
+          "MATCHES",
+          "FIELD",
+          "POSITION",
+          "OFFSETS",
+          "TYPE",
+          "DOCS"
+        ]
+      },
       "ListDirectoryParams": {
         "type": "object",
         "properties": {
@@ -13989,6 +14167,45 @@
           "entries",
           "truncated",
           "roots"
+        ],
+        "additionalProperties": false
+      },
+      "ListSort": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "$ref": "#/components/schemas/ListColumn"
+          },
+          "descending": {
+            "type": "boolean"
+          },
+          "sorting": {
+            "$ref": "#/components/schemas/ListSorting"
+          }
+        },
+        "required": [
+          "column",
+          "descending"
+        ],
+        "additionalProperties": false
+      },
+      "ListSorting": {
+        "type": "object",
+        "properties": {
+          "loaded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "loaded"
         ],
         "additionalProperties": false
       },
@@ -14684,7 +14901,10 @@
           "NUMBER",
           "NAME",
           "TERMS",
-          "STORED"
+          "STORED",
+          "POSTINGS",
+          "DOC_VALUES",
+          "POINTS_VECTOR"
         ]
       },
       "OverviewSortParams": {
@@ -16509,6 +16729,16 @@
             "items": {
               "$ref": "#/components/schemas/Hit"
             }
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
+          },
+          "ranks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         },
         "required": [
@@ -16521,7 +16751,8 @@
           "list",
           "offset",
           "size",
-          "hits"
+          "hits",
+          "ranks"
         ],
         "additionalProperties": false
       },
@@ -16718,6 +16949,30 @@
           "knnExact",
           "number",
           "hex"
+        ],
+        "additionalProperties": false
+      },
+      "SearchOrderParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "$ref": "#/components/schemas/SearchList"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ListColumn"
+          },
+          "descending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "descending"
         ],
         "additionalProperties": false
       },
@@ -16977,6 +17232,9 @@
             "items": {
               "$ref": "#/components/schemas/StoredScanHit"
             }
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -18867,6 +19125,9 @@
           "selected": {
             "type": "integer",
             "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -19199,6 +19460,9 @@
           },
           "nodeError": {
             "$ref": "#/components/schemas/Message"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -19280,6 +19544,30 @@
           "DOCUMENT"
         ]
       },
+      "TermsOrderParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column": {
+            "$ref": "#/components/schemas/TermsColumn"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ListColumn"
+          },
+          "descending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "column",
+          "descending"
+        ],
+        "additionalProperties": false
+      },
       "TermsPointLeaf": {
         "type": "object",
         "properties": {
@@ -19322,6 +19610,9 @@
           "selected": {
             "type": "integer",
             "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -19373,6 +19664,9 @@
           },
           "leaf": {
             "$ref": "#/components/schemas/TermsPointLeaf"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -19428,6 +19722,9 @@
           "selected": {
             "type": "integer",
             "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [
@@ -19606,6 +19903,9 @@
           "selected": {
             "type": "integer",
             "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/ListSort"
           }
         },
         "required": [

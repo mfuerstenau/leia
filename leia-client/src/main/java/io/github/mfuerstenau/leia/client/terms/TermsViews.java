@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.FieldRow;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.PostingList;
@@ -27,12 +28,15 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsPostingList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsTermList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueEntry;
 import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesComparison;
 import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
+import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -58,6 +62,13 @@ public final class TermsViews {
      * list from {@code window} rows before its selection to as many after it.
      */
     public static TermsView of(TermsModel model, long session, long version, int window) {
+        TermsOrders orders = new TermsOrders();
+        orders.update(model);
+        return of(model, session, version, window, orders);
+    }
+
+    /** What {@code model} shows, its lists in the orders of {@code orders}, brought up to it (ADR 0170). */
+    static TermsView of(TermsModel model, long session, long version, int window, TermsOrders orders) {
         List<TermsFieldRow> rows = model.fields().stream()
                 .map(row -> new TermsFieldRow(row.field(), row.kind()))
                 .toList();
@@ -77,29 +88,40 @@ public final class TermsViews {
                 model.awaitingTree(),
                 model.stepping(),
                 model.canSeek(),
-                terms ? Optional.ofNullable(model.terms()).map(list -> termList(list, window)) : Optional.empty(),
-                terms ? Optional.ofNullable(model.postings()).map(list -> postingList(list, window)) : Optional.empty(),
+                terms
+                        ? Optional.ofNullable(model.terms()).map(list -> termList(list, window, orders.terms))
+                        : Optional.empty(),
+                terms
+                        ? Optional.ofNullable(model.postings()).map(list -> postingList(list, window, orders.postings))
+                        : Optional.empty(),
                 kind == TermsRowKind.POINTS
-                        ? Optional.ofNullable(model.pointTree()).map(tree -> pointTree(tree, window))
+                        ? Optional.ofNullable(model.pointTree()).map(tree -> pointTree(tree, window, orders))
                         : Optional.empty(),
                 kind == TermsRowKind.GRAPH
-                        ? Optional.ofNullable(model.knnTree()).map(tree -> graph(tree, window))
+                        ? Optional.ofNullable(model.knnTree()).map(tree -> graph(tree, window, orders.graph))
                         : Optional.empty(),
                 open(model, kind),
                 terms ? model.hit().map(TermsViews::hit) : Optional.empty(),
                 document(model, kind),
                 terms ? model.searchedTerm() : Optional.empty(),
                 model.selectedField().map(IndexField::name),
-                model.selectedDocValuesField().map(field -> docValues(model, field, window)));
+                model.selectedDocValuesField().map(field -> docValues(model, field, window, orders.values)));
     }
 
-    private static TermsDocValues docValues(TermsModel model, IndexField field, int window) {
+    /** The window of {@code size} rows around the row of own index {@code centre}, in {@code order}'s positions. */
+    private static Slice slice(ListOrder<?> order, int centre, int size, int window) {
+        return slice(order.position(centre), size, window);
+    }
+
+    private static TermsDocValues docValues(
+            TermsModel model, IndexField field, int window, ListOrder<DocValueEntry> order) {
         DocValuesRows rows = model.docValues();
         boolean sorted = model.selectedSortedField().isPresent();
         DocValuesRows.ValueList list = rows.values();
         Optional<TermsDocValueList> values = Optional.empty();
         if (sorted && list != null && list.field().equals(field.name())) {
             Slice slice = slice(
+                    order,
                     list.anchor.centre(list.list(), list.selected()),
                     list.entries().size(),
                     window);
@@ -109,10 +131,11 @@ public final class TermsViews {
                     list.list(),
                     slice.from(),
                     list.entries().size(),
-                    slice.of(list.entries()),
+                    order.rows(list.entries(), slice),
                     list.next() != null,
                     Optional.ofNullable(list.error()),
-                    list.selected()));
+                    order.position(list.selected()),
+                    order.view(OptionalLong.empty())));
         }
         DocValuesNumber number = rows.number();
         return new TermsDocValues(
@@ -160,23 +183,28 @@ public final class TermsViews {
                 Optional.ofNullable(job.error()));
     }
 
-    private static TermsTermList termList(TermList list, int window) {
+    private static TermsTermList termList(TermList list, int window, ListOrder<TermEntry> order) {
         Slice slice = slice(
-                list.anchor.centre(list.list(), list.selected()), list.entries().size(), window);
+                order,
+                list.anchor.centre(list.list(), list.selected()),
+                list.entries().size(),
+                window);
         return new TermsTermList(
                 list.field(),
                 Optional.ofNullable(list.from()),
                 list.list(),
                 slice.from(),
                 list.entries().size(),
-                slice.of(list.entries()),
+                order.rows(list.entries(), slice),
                 list.next() != null,
                 Optional.ofNullable(list.error()),
-                list.selected());
+                order.position(list.selected()),
+                order.view(OptionalLong.empty()));
     }
 
-    private static TermsPostingList postingList(PostingList list, int window) {
+    private static TermsPostingList postingList(PostingList list, int window, ListOrder<Posting> order) {
         Slice slice = slice(
+                order,
                 list.anchor.centre(list.list(), list.selected()),
                 list.postings().size(),
                 window);
@@ -188,24 +216,27 @@ public final class TermsViews {
                 list.list(),
                 slice.from(),
                 list.postings().size(),
-                slice.of(list.postings()),
+                order.rows(list.postings(), slice),
                 list.nextDoc() != null,
                 Optional.ofNullable(list.error()),
-                list.selected());
+                order.position(list.selected()),
+                order.view(OptionalLong.of(list.docFreq())));
     }
 
-    private static TermsPointTree pointTree(PointTree tree, int window) {
+    private static TermsPointTree pointTree(PointTree tree, int window, TermsOrders orders) {
+        ListOrder<PointTree.Node> order = orders.cells;
         List<PointTree.Node> visible = tree.visible();
-        int selected = Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1));
-        Slice slice = slice(tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
+        int selected = order.position(Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1)));
+        Slice slice = slice(order, tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
         List<PointTreeRow> rows =
-                slice.of(visible).stream().map(TermsViews::pointRow).toList();
+                order.rows(visible, slice).stream().map(TermsViews::pointRow).toList();
         PointTree.Node leaf = tree.leaf();
         List<LeafPoint> points = leaf == null ? null : leaf.points();
         Optional<TermsPointLeaf> shown = Optional.empty();
         if (leaf != null && points != null) {
-            Slice pointSlice =
-                    slice(tree.pointAnchor.centre(tree.leafList(), tree.pointSelected()), points.size(), window);
+            ListOrder<LeafPoint> pointOrder = orders.points;
+            Slice pointSlice = slice(
+                    pointOrder, tree.pointAnchor.centre(tree.leafList(), tree.pointSelected()), points.size(), window);
             shown = Optional.of(new TermsPointLeaf(
                     leaf.segment(),
                     leaf.path(),
@@ -213,9 +244,10 @@ public final class TermsViews {
                     tree.leafList(),
                     pointSlice.from(),
                     points.size(),
-                    pointSlice.of(points),
+                    pointOrder.rows(points, pointSlice),
                     leaf.pointsCut(),
-                    tree.pointSelected()));
+                    pointOrder.position(tree.pointSelected()),
+                    pointOrder.view(OptionalLong.empty())));
         }
         return new TermsPointTree(
                 tree.field(),
@@ -226,7 +258,8 @@ public final class TermsViews {
                 visible.size(),
                 rows,
                 selected,
-                shown);
+                shown,
+                order.view(OptionalLong.empty()));
     }
 
     private static PointTreeRow pointRow(PointTree.Node node) {
@@ -243,10 +276,10 @@ public final class TermsViews {
                 Optional.ofNullable(node.error()));
     }
 
-    private static TermsKnnGraph graph(KnnGraphTree tree, int window) {
+    private static TermsKnnGraph graph(KnnGraphTree tree, int window, ListOrder<KnnGraphTree.Item> order) {
         List<KnnGraphTree.Item> visible = tree.visible();
-        int selected = Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1));
-        Slice slice = slice(tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
+        int selected = order.position(Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1)));
+        Slice slice = slice(order, tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
         Optional<KnnGraphTree.Shown> shown = tree.shown();
         return new TermsKnnGraph(
                 tree.field(),
@@ -255,13 +288,14 @@ public final class TermsViews {
                 tree.serial(),
                 slice.from(),
                 visible.size(),
-                slice.of(visible).stream().map(TermsViews::graphRow).toList(),
+                order.rows(visible, slice).stream().map(TermsViews::graphRow).toList(),
                 selected,
                 shown.map(KnnGraphTree.Shown::node),
                 shown.map(KnnGraphTree.Shown::list).orElse(0L),
                 shown.map(KnnGraphTree.Shown::selected).orElse(0),
                 tree.path().stream().map(step -> step.node().node().ord()).toList(),
-                Optional.ofNullable(tree.nodeError()));
+                Optional.ofNullable(tree.nodeError()),
+                order.view(OptionalLong.empty()));
     }
 
     private static KnnGraphRow graphRow(KnnGraphTree.Item item) {

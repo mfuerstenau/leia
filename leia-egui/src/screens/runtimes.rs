@@ -22,14 +22,15 @@ use crate::{
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Tone, Variant},
-    widgets::{
-        alert::{Kind, alert},
-        dialog::Dialog,
-        jobs::{self, Job},
-        table::{Column, Table, Width, Window},
-    },
+    widgets::jobs::{self, Job},
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    dialog::Dialog,
+    icons, layout, status,
+    table::{Column, SortKey, Table, WholeRows, Width},
+    theme::{self, Role, Tone, Variant},
 };
 
 /// The table's columns: the checkbox, the runtime, the majors it reads (folded into the runtime's
@@ -59,7 +60,7 @@ fn titles(tr: &Tr) -> [String; 4] {
 
 fn columns<'a>(width: f32, titles: &'a [String; 4]) -> Vec<(Col, Column<'a>)> {
     let mut columns = vec![
-        (Col::Check, Column::left("", Width::Fixed(28.0))),
+        (Col::Check, Column::spacer(Width::Fixed(28.0))),
         (Col::Runtime, Column::left(&titles[0], Width::Fill(0.42))),
     ];
     if width >= NARROW {
@@ -126,7 +127,7 @@ impl RuntimesScreen {
             | RuntimesWindowState::Done => {
                 let again =
                     theme::small_button(ui, &tr.t("gui-action-read-again"), Variant::Outline);
-                crate::keys::cap(&again, "R");
+                leia_widgets::keys::cap(&again, "R");
                 if again.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
                     self.restart(client);
                 }
@@ -149,17 +150,7 @@ impl RuntimesScreen {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, &Nav::Runtimes.title(tr), &tr.t("gui-runtimes-intro"));
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-runtimes-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-runtimes-not-started");
             return;
         };
         theme::page_header(ui, &Nav::Runtimes.title(tr), &intro(tr, &view.runtimes_dir));
@@ -176,16 +167,7 @@ impl RuntimesScreen {
         match view.state {
             RuntimesWindowState::Planning => {
                 self.table(ui, client, &view, known, false);
-                ui.horizontal(|ui| {
-                    theme::spinner(ui, 14.0);
-                    theme::label(
-                        ui,
-                        tr.t("gui-runtimes-checking"),
-                        13.0,
-                        theme::c().muted_fg,
-                        false,
-                    );
-                });
+                status::busy(ui, &tr.t("gui-runtimes-checking"));
             }
             RuntimesWindowState::PlanFailed => {
                 let error = words::opt(tr, &view.plan_error)
@@ -212,16 +194,7 @@ impl RuntimesScreen {
             }
             RuntimesWindowState::Loading => {
                 self.progress(ui, &view);
-                ui.horizontal(|ui| {
-                    theme::spinner(ui, 14.0);
-                    theme::label(
-                        ui,
-                        tr.t("gui-runtimes-loading"),
-                        13.0,
-                        theme::c().muted_fg,
-                        false,
-                    );
-                });
+                status::busy(ui, &tr.t("gui-runtimes-loading"));
             }
             RuntimesWindowState::Done => self.done(ui, client, &view),
         }
@@ -243,8 +216,7 @@ impl RuntimesScreen {
             .filter(|(_, r)| r.kind == RuntimesRowKind::Unused)
             .collect();
         if !unused.is_empty() {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 12.0;
+            layout::vbox(ui, layout::GAP_M, |ui| {
                 theme::section_title(
                     ui,
                     &tr.t("gui-runtimes-unused"),
@@ -256,47 +228,42 @@ impl RuntimesScreen {
             });
         }
         for problem in &view.mirror_problems {
-            theme::paragraph(ui, words::text(tr, problem), 12.0, theme::c().amber);
+            status::hint(
+                ui,
+                icons::ALERT_TRIANGLE,
+                Tone::Warning,
+                &words::text(tr, problem),
+            );
         }
         theme::rule(ui);
         let compact = theme::compact(ui);
         let mirror_title = |ui: &mut Ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, tr.t("gui-runtimes-mirror"), 13.0, theme::c().fg, true);
-                theme::label(
-                    ui,
-                    tr.t("gui-runtimes-mirror-hint"),
-                    12.0,
-                    theme::c().muted_fg,
-                    false,
-                );
+            layout::vbox(ui, 2.0, |ui| {
+                theme::role(ui, Role::Strong, tr.t("gui-runtimes-mirror"));
+                theme::role(ui, Role::Secondary, tr.t("gui-runtimes-mirror-hint"));
             });
         };
         if compact {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+            layout::vbox(ui, layout::GAP_S, |ui| {
                 mirror_title(ui);
                 self.mirror_select(ui, client, view);
             });
         } else {
-            theme::row(ui, 40.0, |ui| {
+            layout::row(ui, 40.0, layout::GAP_S, |ui| {
                 mirror_title(ui);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    self.mirror_select(ui, client, view)
-                });
+                layout::at_right(ui, layout::GAP_S, |ui| self.mirror_select(ui, client, view));
             });
         }
         let summary = outcome_summary(tr, view).unwrap_or_else(|| totals(tr, view));
         if compact {
-            theme::paragraph(ui, &summary, 13.0, theme::c().muted_fg);
+            theme::role_wrap(ui, Role::Label, &summary);
         }
         let install_key = ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter));
-        theme::row(ui, 40.0, |ui| {
+        layout::row(ui, 40.0, layout::GAP_S, |ui| {
             if !compact {
-                theme::label(ui, summary, 13.0, theme::c().muted_fg, false);
+                theme::role(ui, Role::Label, summary);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let label = match view.checked.runtimes {
                     0 if view.removal.files > 0 => tr.t("gui-runtimes-remove-unused"),
                     0 => tr.t("gui-runtimes-install"),
@@ -307,7 +274,7 @@ impl RuntimesScreen {
                     .add_enabled_ui(anything, |ui| theme::button(ui, &label, Variant::Primary))
                     .inner;
                 if anything {
-                    crate::keys::cap(&install, "↵");
+                    leia_widgets::keys::cap(&install, "↵");
                 }
                 if install.clicked() || (install_key && anything) {
                     self.session
@@ -318,7 +285,7 @@ impl RuntimesScreen {
             });
         });
         if let Some(hint) = &view.hint {
-            theme::paragraph(ui, words::text(tr, hint), 12.0, theme::c().muted_fg);
+            theme::role_wrap(ui, Role::Secondary, words::text(tr, hint));
         }
     }
 
@@ -347,10 +314,21 @@ impl RuntimesScreen {
             &view.runtimes
         };
         let mut toggled = None;
+        let mut whole = WholeRows::new(
+            &rows,
+            |(_, row): &(usize, &RuntimesRow), column| match kinds[column].0 {
+                Col::Check => SortKey::None,
+                Col::Runtime => SortKey::text(row.name.as_str()),
+                Col::Majors => SortKey::opt_int(row.index_majors.iter().min().copied()),
+                Col::State => SortKey::text(state(tr, row, states).0),
+                Col::Size if row.kind == RuntimesRowKind::Offered => SortKey::int(row.size),
+                Col::Size => SortKey::None,
+            },
+        );
         Table::new("runtimes", &titles)
             .row_height(54.0)
             .static_rows()
-            .show(ui, &Window::whole(&rows), |ui, (index, row), column, _| {
+            .show(ui, &mut whole, &mut (), |ui, (index, row), column, _| {
                 match kinds[column].0 {
                     Col::Check => {
                         let check = ui
@@ -368,24 +346,18 @@ impl RuntimesScreen {
                             Layout::top_down(Align::Min),
                             |ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
-                                theme::label(ui, &row.name, 13.0, theme::c().fg, true);
+                                theme::role(ui, Role::Strong, &row.name);
                                 let second = if wide {
                                     row.folder.clone()
                                 } else {
                                     format!("{} · {}", row.folder, majors(&row.index_majors))
                                 };
-                                theme::label(ui, second, 12.0, theme::c().faint_fg, false);
+                                theme::role(ui, Role::Faint, second);
                             },
                         );
                     }
                     Col::Majors => {
-                        theme::label(
-                            ui,
-                            majors(&row.index_majors),
-                            13.0,
-                            theme::c().muted_fg,
-                            false,
-                        );
+                        theme::role(ui, Role::Label, majors(&row.index_majors));
                     }
                     Col::State => {
                         let (state, tone) = state(tr, row, states);
@@ -430,7 +402,7 @@ impl RuntimesScreen {
                 .iter()
                 .filter(|r| r.kind == RuntimesRowKind::Offered)
                 .all(|r| r.checked);
-            ui.horizontal(|ui| {
+            layout::hbox(ui, layout::GAP_S, |ui| {
                 let label = tr.t(if all {
                     "gui-runtimes-uncheck-all"
                 } else {
@@ -464,26 +436,17 @@ impl RuntimesScreen {
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
+                layout::hbox(ui, layout::GAP_M, |ui| {
                     let check = theme::checkbox(ui, row.checked);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::label(ui, &unused.label, 13.0, theme::c().fg, true);
-                        theme::label(
-                            ui,
-                            words::text(tr, &unused.reason),
-                            12.0,
-                            theme::c().muted_fg,
-                            false,
-                        );
+                    layout::vbox(ui, 2.0, |ui| {
+                        theme::role(ui, Role::Strong, &unused.label);
+                        theme::role(ui, Role::Secondary, words::text(tr, &unused.reason));
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::label(ui, tr.size(unused.size), 13.0, theme::c().muted_fg, false);
+                    layout::at_right(ui, layout::GAP_M, |ui| {
+                        theme::role(ui, Role::Label, tr.size(unused.size));
                     });
                     check.clicked()
                 })
-                .inner
             })
             .inner;
         if clicked {
@@ -508,7 +471,7 @@ impl RuntimesScreen {
         let names: Vec<String> = view.mirrors.iter().map(mirror_name).collect();
         let options: Vec<&str> = names.iter().map(String::as_str).collect();
         if let Some(i) =
-            crate::widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
+            leia_widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
         {
             chosen = Some(view.mirrors[i].uri.clone());
         }
@@ -553,22 +516,19 @@ impl RuntimesScreen {
             jobs::job_row(ui, &job, &[]);
             theme::rule(ui);
             for runtime in &progress.runtimes {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 10.0;
+                layout::vbox(ui, 10.0, |ui| {
                     theme::label(ui, &runtime.folder, 12.0, theme::c().muted_fg, true);
                     if let Some(failure) = &runtime.failure {
-                        theme::paragraph(ui, words::text(tr, failure), 12.0, theme::c().red);
+                        theme::role_wrap(ui, Role::Error, words::text(tr, failure));
                     }
                     for jar in &runtime.jars {
-                        theme::row(ui, 20.0, |ui| {
-                            theme::label(ui, &jar.name, 13.0, theme::c().fg, false);
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        layout::row(ui, 20.0, layout::GAP_S, |ui| {
+                            theme::role(ui, Role::Body, &jar.name);
+                            layout::at_right(ui, layout::GAP_S, |ui| {
                                 let (note, color) = jar_note(tr, jar.state, jar.bytes, jar.size);
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(72.0, 20.0),
-                                    Layout::right_to_left(Align::Center),
-                                    |ui| theme::label(ui, note, 12.0, color, false),
-                                );
+                                layout::cell_right(ui, 72.0, 20.0, |ui| {
+                                    theme::label(ui, note, 12.0, color, false)
+                                });
                                 let fraction = if jar.size > 0 {
                                     jar.bytes as f32 / jar.size as f32
                                 } else {
@@ -623,8 +583,7 @@ impl RuntimesScreen {
             .width(432.0)
             .actions(&actions, 1, 2)
             .show(ui.ctx(), |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     for (i, option) in retry.mirrors.iter().enumerate() {
                         if mirror_option(ui, i == choice, option) {
                             chosen = Some(i);
@@ -658,10 +617,9 @@ impl RuntimesScreen {
         theme::card(ui, |ui| {
             theme::label(ui, tr.t("gui-action-done"), 14.0, theme::c().fg, true);
             if let Some(outcome) = &view.outcome {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     for runtime in &outcome.runtimes {
-                        ui.horizontal(|ui| {
+                        layout::hbox(ui, layout::GAP_S, |ui| {
                             let tone = match runtime.result {
                                 InstallResultKind::Installed => Tone::Success,
                                 InstallResultKind::Failed => Tone::Error,
@@ -672,35 +630,24 @@ impl RuntimesScreen {
                                 &format::install_result_title(tr, runtime.result),
                                 tone,
                             );
-                            theme::label(ui, &runtime.folder, 13.0, theme::c().fg, true);
+                            theme::role(ui, Role::Strong, &runtime.folder);
                             if let Some(message) = &runtime.message {
-                                theme::label(
-                                    ui,
-                                    words::text(tr, message),
-                                    12.0,
-                                    theme::c().muted_fg,
-                                    false,
-                                );
+                                theme::role(ui, Role::Secondary, words::text(tr, message));
                             }
                         });
                         for detail in &runtime.details {
                             ui.horizontal(|ui| {
                                 ui.add_space(16.0);
-                                theme::label(
-                                    ui,
-                                    words::text(tr, detail),
-                                    12.0,
-                                    theme::c().muted_fg,
-                                    false,
-                                );
+                                theme::role(ui, Role::Secondary, words::text(tr, detail));
                             });
                         }
                     }
                     if let Some(removed) = &outcome.removed
                         && removed.files > 0
                     {
-                        theme::label(
+                        theme::role(
                             ui,
+                            Role::Label,
                             tr.t_args(
                                 "common-install-removed",
                                 &[
@@ -708,17 +655,13 @@ impl RuntimesScreen {
                                     Arg::size("size", removed.bytes),
                                 ],
                             ),
-                            13.0,
-                            theme::c().muted_fg,
-                            false,
                         );
                     }
                 });
             }
             if !view.load_lines.is_empty() {
                 theme::rule(ui);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
+                layout::vbox(ui, layout::GAP_XS, |ui| {
                     for line in &view.load_lines {
                         let color = match line.tone {
                             RuntimesLineTone::Plain => theme::c().muted_fg,
@@ -729,19 +672,14 @@ impl RuntimesScreen {
                         theme::paragraph(ui, words::text(tr, &line.text), 13.0, color);
                     }
                     if view.reopen {
-                        theme::paragraph(
-                            ui,
-                            tr.t("gui-runtimes-reopen"),
-                            13.0,
-                            theme::c().muted_fg,
-                        );
+                        theme::role_wrap(ui, Role::Label, tr.t("gui-runtimes-reopen"));
                     }
                 });
             }
-            theme::row(ui, 36.0, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            layout::row(ui, 36.0, layout::GAP_S, |ui| {
+                layout::at_right(ui, layout::GAP_S, |ui| {
                     let done = theme::button(ui, &tr.t("gui-action-done"), Variant::Primary);
-                    crate::keys::cap(&done, "↵");
+                    leia_widgets::keys::cap(&done, "↵");
                     if done.clicked()
                         || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
                     {
@@ -769,28 +707,17 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            layout::hbox(ui, layout::GAP_M, |ui| {
                 let radio = theme::radio(ui, on);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
+                layout::vbox(ui, 2.0, |ui| {
+                    theme::role(ui, Role::Strong, mirror_name(&option.mirror));
                     match &option.failure {
-                        Some(failure) => {
-                            theme::label(ui, words::text(tr, failure), 12.0, theme::c().red, false)
-                        }
-                        None => theme::label(
-                            ui,
-                            host(&option.mirror.uri),
-                            12.0,
-                            theme::c().muted_fg,
-                            false,
-                        ),
+                        Some(failure) => theme::role(ui, Role::Error, words::text(tr, failure)),
+                        None => theme::role(ui, Role::Secondary, host(&option.mirror.uri)),
                     };
                 });
                 radio.clicked()
             })
-            .inner
         });
     response.inner || response.response.interact(egui::Sense::CLICK).clicked()
 }

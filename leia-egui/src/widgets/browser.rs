@@ -12,23 +12,27 @@ use egui::{Align, Context, Id, Key, Layout, Modifiers, TextEdit, Ui, vec2};
 
 use crate::i18n::{Arg, Tr};
 use crate::{
-    format, icons, keys,
+    format,
     methods::{CreateDirectory, ListDirectory},
     protocol::{
         CreateDirectoryParams, CreateDirectoryResult, DirectoryEntry, ListDirectoryParams,
         ListDirectoryResult, Message, PathFileKind,
     },
     rpc::{Call, Pending, RpcError},
+};
+use leia_widgets::{
+    icons, keys,
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
-use super::{
+use super::path::{PathField, PathLook};
+use leia_widgets::{
     alert::{Kind, alert, field_error},
     button::{Button, IconButton, MenuItem, Size},
     dialog, field,
-    path::{PathField, PathLook},
     states::empty_state,
-    table::{Column, HEADER, Height, ROW, Table, Width, Window},
+    table::{Column, HEADER, Height, ROW, Sort, Table, TableResponse, Width, Windowed},
 };
 
 /// The dialog's width.
@@ -322,17 +326,13 @@ impl Browser {
         }
     }
 
-    /// Sorts by `column`, or turns its sort around; the selection stays on its entry.
-    fn sort_by(&mut self, column: usize) {
+    /// Sorts as the table asks, by a title or the keys; the selection stays on its entry.
+    fn sort_by(&mut self, sort: Sort) {
         let Some(listing) = &self.listing else {
             return;
         };
         let entry = self.selected.and_then(|row| self.order.get(row).copied());
-        self.sort = if self.sort.0 == column {
-            (column, !self.sort.1)
-        } else {
-            (column, false)
-        };
+        self.sort = (sort.column, sort.descending);
         self.order = order(&listing.entries, self.sort);
         self.selected = entry.and_then(|e| self.order.iter().position(|&i| i == e));
     }
@@ -470,8 +470,7 @@ impl Browser {
         let room = ui.ctx().content_rect().height() - AROUND;
         let rows = ((room / ROW).floor().max(0.0) as usize).clamp(*ROWS.start(), *ROWS.end());
         let height = HEADER + 1.0 + rows as f32 * ROW;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
+        layout::hbox_top(ui, layout::GAP_L, |ui| {
             ui.allocate_ui_with_layout(vec2(PLACES, height), Layout::top_down(Align::Min), |ui| {
                 ui.set_min_size(vec2(PLACES, height));
                 self.places(ui, client);
@@ -484,15 +483,13 @@ impl Browser {
         });
         if let Some(entries) = self.listing.as_ref().filter(|l| l.truncated) {
             let tr = &crate::words::tr(ui.ctx());
-            theme::label(
+            theme::role(
                 ui,
+                Role::Secondary,
                 tr.t_args(
                     "gui-browser-truncated",
                     &[Arg::number("count", entries.entries.len() as i64)],
                 ),
-                12.0,
-                c().muted_fg,
-                false,
             );
         }
         if self.new_folder.is_some() {
@@ -507,8 +504,7 @@ impl Browser {
         let side = Size::Regular.height();
         // Up, the hidden entries and New folder, each with its gap.
         let buttons = if self.browse.creates() { 3.0 } else { 2.0 };
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
+        layout::hbox_top(ui, GAP, |ui| {
             let can_up = self.listing.as_ref().is_some_and(|l| l.parent.is_some());
             let up = ui
                 .add_enabled_ui(can_up, |ui| {
@@ -589,8 +585,7 @@ impl Browser {
         let parts = crumbs(&listing.path, &listing.roots, listing.home.as_deref());
         let last = parts.len().saturating_sub(1);
         let mut go = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(2.0, 4.0);
+        layout::flow(ui, 2.0, 4.0, |ui| {
             for (i, (label, path)) in parts.iter().enumerate() {
                 if i > 0 {
                     theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
@@ -693,26 +688,32 @@ impl Browser {
             tr.t("gui-browser-column-modified"),
         );
         let columns = [
-            Column::left("", Width::Fixed(32.0)),
-            Column::left(&name, Width::Fill(1.0)).sortable(),
-            Column::left(&modified, Width::Fixed(150.0)).sortable(),
-            Column::right(&size, Width::Fixed(96.0)).sortable(),
+            Column::spacer(Width::Fixed(32.0)),
+            Column::left(&name, Width::Fill(1.0)),
+            Column::left(&modified, Width::Fixed(150.0)),
+            Column::right(&size, Width::Fixed(96.0)),
         ];
         let rows: Vec<&DirectoryEntry> = self.order.iter().map(|&i| &listing.entries[i]).collect();
         let chooses_files = self.browse.chooses_files();
-        let window = Window {
-            list: self.serial,
-            selected: self.selected,
-            ..Window::whole(&rows)
-        };
+        // The browser sorts its entries itself, the folders first in either direction.
+        let mut window = Windowed::new(self.serial, 0, &rows, rows.len())
+            .selection(self.selected)
+            .sorted(
+                Some(Sort {
+                    column: self.sort.0,
+                    descending: self.sort.1,
+                }),
+                None,
+            );
         let table = Table::new(("leia-browser-table", self.salt.as_str()), &columns)
             .height(Height::Fixed(height))
-            .sorted(Some(self.sort))
             .pointing();
         let id = table.id();
-        let response = table.show_copyable(
+        let mut response = TableResponse::default();
+        table.show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, entry, column, _| cell(ui, tr, entry, column, chooses_files),
             |entry| {
                 vec![
@@ -729,8 +730,8 @@ impl Browser {
         if let Some(row) = response.select {
             self.select(row);
         }
-        if let Some(column) = response.sort {
-            self.sort_by(column);
+        if let Some(sort) = response.sort {
+            self.sort_by(sort);
         }
         response.activate.and_then(|row| self.enter(client, row))
     }
@@ -741,8 +742,7 @@ impl Browser {
         let (create, cancel) = (tr.t("gui-browser-create"), tr.t("gui-action-cancel"));
         let busy = self.creating.is_some();
         let mut asked = None;
-        theme::row(ui, field::HEIGHT, |ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
+        layout::row(ui, field::HEIGHT, GAP, |ui| {
             theme::icon(ui, icons::FOLDER_PLUS, 14.0, c().muted_fg);
             let small = |label: &str| Button::new(label).size(Size::Small).width(ui);
             let buttons = small(&create) + small(&cancel) + 3.0 * GAP + 14.0;
@@ -787,9 +787,8 @@ impl Browser {
         let tr = &crate::words::tr(ui.ctx());
         let mut chosen = None;
         if self.browse == Browse::Save {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                theme::label(ui, tr.t("gui-browser-file-name"), 13.0, c().fg, true);
+            layout::vbox(ui, 6.0, |ui| {
+                theme::role(ui, Role::Strong, tr.t("gui-browser-file-name"));
                 let id = Id::unique(("leia-browser-name", self.salt.as_str()));
                 let width = ui.available_width();
                 let line = line(
@@ -811,13 +810,12 @@ impl Browser {
             Browse::Save => "gui-browser-save",
         });
         let index = self.shows_index();
-        theme::row(ui, 36.0, |ui| {
+        layout::row(ui, 36.0, layout::GAP_S, |ui| {
             if index {
                 theme::icon(ui, icons::DATABASE, 14.0, c().muted_fg);
-                theme::label(ui, tr.t("gui-browser-index"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-browser-index"));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
+            layout::at_right(ui, GAP, |ui| {
                 let go = ui
                     .add_enabled_ui(choice.is_some(), |ui| {
                         theme::small_button(ui, &label, Variant::Primary)

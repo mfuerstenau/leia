@@ -127,12 +127,9 @@ pub fn legend(ctx: &Context) {
         return;
     }
     let painter = painter(ctx);
-    let tr = crate::words::tr(ctx);
-    let ctrl_name = tr.keys("Ctrl");
-    let text = tr.t_args(
-        "gui-keys-legend",
-        &[crate::i18n::Arg::text("ctrl", &ctrl_name)],
-    );
+    let words = crate::words::words(ctx);
+    let ctrl_name = words.text(crate::words::Text::Key("Ctrl"));
+    let text = words.text(crate::words::Text::KeysLegend { ctrl: &ctrl_name });
     let galley = painter.layout_no_wrap(text, FontId::new(12.0, theme::semibold()), theme::c().fg);
     let ctrl = theme::kbd_size(&painter, &ctrl_name);
     let size = vec2(ctrl.x + 8.0 + galley.size().x + 24.0, 32.0);

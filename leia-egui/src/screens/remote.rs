@@ -10,11 +10,10 @@
 
 use std::time::UNIX_EPOCH;
 
-use egui::{Frame, Key, Margin, Modifiers, Popup, PopupCloseBehavior, RectAlign, Stroke, Ui};
+use egui::{Key, Modifiers, Ui};
 
 use crate::{
     i18n::{Arg, Tr},
-    icons, keys,
     protocol::{LogLevel, PathFileKind},
     remote::{
         Ask, Remote,
@@ -25,17 +24,20 @@ use crate::{
     },
     screens::Nav,
     settings::RecentRemote,
-    theme::{self, Tone, Variant, c},
-    widgets::{
-        alert::{self, alert},
-        browser::Browse,
-        button::{Button, MenuItem, Side, Size},
-        dialog::Dialog,
-        field::TextField,
-        path::PathLook,
-        recent::{self, Picked},
-    },
+    widgets::{browser::Browse, path::PathLook},
 };
+use leia_widgets::dialog;
+use leia_widgets::popover;
+use leia_widgets::{
+    alert::{self, alert},
+    button::{Button, MenuItem, Side, Size},
+    dialog::Dialog,
+    field::TextField,
+    icons, keys, output,
+    recent::{self, Picked},
+    theme::{self, Tone, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 /// How many of ssh's last lines the form shows while it connects.
 const SSH_LINES: usize = 6;
@@ -128,8 +130,7 @@ pub fn form_view(
     let tr = &crate::words::tr(ui.ctx());
     let mut out = FormOut::default();
     let connecting = matches!(status, Status::Connecting { .. });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 16.0;
+    layout::vbox(ui, layout::GAP_L, |ui| {
         ui.add_enabled_ui(!connecting, |ui| {
             ui.spacing_mut().item_spacing.y = 16.0;
             let (submitted, asked) = fields(ui, tr, form, recents);
@@ -138,14 +139,14 @@ pub fn form_view(
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let clicked = theme::checkbox(ui, form.verbose).clicked();
-                    let label = theme::label(ui, tr.t("gui-remote-verbose"), 13.0, c().fg, false);
+                    let label = theme::role(ui, Role::Body, tr.t("gui-remote-verbose"));
                     clicked || label.clicked()
                 })
                 .inner;
             if toggled {
                 form.verbose = !form.verbose;
             }
-            theme::row(ui, 36.0, |ui| {
+            layout::row(ui, 36.0, layout::GAP_S, |ui| {
                 let connect = theme::button(ui, &tr.t("gui-remote-connect"), Variant::Primary);
                 keys::cap(&connect, "⏎");
                 let keyed =
@@ -172,14 +173,13 @@ pub fn form_view(
                 }
             }
             Status::Failed(failed) if failed.reason == Reason::Cancelled => {
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Secondary,
                     tr.t_args(
                         "gui-remote-cancelled",
                         &[Arg::text("host", &failed.target.destination)],
                     ),
-                    12.0,
-                    c().muted_fg,
                 );
             }
             Status::Failed(failed) => {
@@ -212,11 +212,9 @@ fn fields(
 ) -> (bool, Option<crate::remote::Ask>) {
     let mut submitted = false;
     let mut asked = None;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-destination"), 13.0, c().fg, true);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-destination"));
+        layout::hbox(ui, layout::GAP_S, |ui| {
             let recent_width = if recents.is_empty() {
                 0.0
             } else {
@@ -260,12 +258,13 @@ fn fields(
             Some(problem) if !problem.is_key() => {
                 alert::field_error(ui, &problem_words(tr, problem));
             }
-            _ => theme::paragraph(ui, tr.t("gui-remote-destination-help"), 12.0, c().muted_fg),
+            _ => {
+                theme::role_wrap(ui, Role::Secondary, tr.t("gui-remote-destination-help"));
+            }
         }
     });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-key"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-key"));
         let hint = tr.t("gui-remote-key-hint");
         let title = tr.t("gui-remote-key-browse");
         let here = tr.t("gui-browser-on-this-computer");
@@ -289,18 +288,17 @@ fn fields(
             Some(problem) if problem.is_key() => {
                 alert::field_error(ui, &problem_words(tr, problem));
             }
-            _ => theme::paragraph(ui, tr.t("gui-remote-key-help"), 12.0, c().muted_fg),
+            _ => theme::role_wrap(ui, Role::Secondary, tr.t("gui-remote-key-help")),
         }
     });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-command"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-command"));
         let hint = tr.t("gui-remote-command-hint");
         let response = TextField::new("remote-command", &mut form.command)
             .hint(&hint)
             .show(ui);
         submitted |= response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        theme::paragraph(ui, tr.t("gui-remote-command-help"), 12.0, c().muted_fg);
+        theme::role_wrap(ui, Role::Secondary, tr.t("gui-remote-command-help"));
     });
     (submitted, asked)
 }
@@ -337,13 +335,12 @@ fn connecting_view(
     log: &mut bool,
 ) -> bool {
     let mut cancel = false;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        theme::row(ui, 32.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+    layout::vbox(ui, 10.0, |ui| {
+        layout::row(ui, 32.0, 10.0, |ui| {
             theme::spinner(ui, 14.0);
-            theme::label(
+            theme::role(
                 ui,
+                Role::Strong,
                 tr.t_args(
                     "gui-remote-connecting",
                     &[
@@ -351,12 +348,8 @@ fn connecting_view(
                         Arg::number("seconds", i64::try_from(seconds).unwrap_or(i64::MAX)),
                     ],
                 ),
-                13.0,
-                c().fg,
-                true,
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let cancel_button =
                     theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Outline);
                 keys::cap(&cancel_button, "Esc");
@@ -382,21 +375,12 @@ pub fn ssh_status(tr: &Tr, status: Option<&str>) -> Option<String> {
     status.map(|status| tr.t_args("gui-remote-ssh-status", &[Arg::text("status", status)]))
 }
 
-/// Lines of ssh's or leia's, monospace, as they are, and `status` after them: how it ended.
+/// Lines of ssh's or leia's, as they are, and `status` after them: how it ended.
 pub fn lines_box(ui: &mut Ui, lines: &[String], status: Option<String>) {
-    Frame::new()
-        .fill(c().muted)
-        .corner_radius(theme::RADIUS)
-        .inner_margin(Margin::same(12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 2.0;
-            for line in lines.iter().chain(&status) {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(line).monospace().color(c().fg)).wrap(),
-                );
-            }
-        });
+    output::lines(
+        ui,
+        lines.iter().map(String::as_str).chain(status.as_deref()),
+    );
 }
 
 /// Why a destination can't be one, in words.
@@ -447,10 +431,8 @@ pub fn page(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote]) -> Optio
     let mut nav = None;
     if let Some(current) = remote.current.clone() {
         theme::card(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+            layout::vbox(ui, 6.0, |ui| {
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     theme::icon(ui, icons::SERVER, 16.0, c().blue);
                     theme::label(
                         ui,
@@ -463,8 +445,9 @@ pub fn page(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote]) -> Optio
                         true,
                     );
                 });
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Label,
                     tr.t_args(
                         "gui-remote-runs",
                         &[
@@ -473,18 +456,15 @@ pub fn page(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote]) -> Optio
                             Arg::text("command", &current.target.command),
                         ],
                     ),
-                    13.0,
-                    c().muted_fg,
                 );
                 let since = current
                     .since
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-                theme::paragraph(
+                theme::role_wrap(
                     ui,
+                    Role::Label,
                     tr.t_args("gui-remote-since", &[Arg::date("since", since)]),
-                    13.0,
-                    c().muted_fg,
                 );
             });
             if version_warning(&current.version.version).is_some() {
@@ -503,8 +483,7 @@ pub fn page(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote]) -> Optio
                 );
             }
             let connecting = remote.connector.connecting().is_some();
-            theme::row(ui, 36.0, |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::row(ui, 36.0, layout::GAP_S, |ui| {
                 ui.add_enabled_ui(!connecting, |ui| {
                     if theme::button(ui, &tr.t("gui-remote-disconnect"), Variant::Primary).clicked()
                     {
@@ -581,64 +560,36 @@ pub fn badge(ui: &mut Ui, remote: &Remote, brief: bool) -> Option<BadgeOut> {
     let response = button
         .show(ui)
         .on_hover_text(tr.t_args("gui-remote-badge-tip", &[host]));
-    let frame = Frame::new()
-        .fill(c().card)
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(Margin::same(6))
-        .shadow(ui.visuals().popup_shadow);
     let mut chosen = None;
-    Popup::from_toggle_button_response(&response)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .align(RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .frame(frame)
-        .width(MENU)
-        .show(|ui| {
-            ui.set_width(MENU - 12.0);
-            ui.spacing_mut().item_spacing.y = 2.0;
-            Frame::new()
-                .inner_margin(Margin {
-                    left: 8,
-                    right: 8,
-                    top: 4,
-                    bottom: 6,
-                })
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::truncated(ui, &current.target.destination, 13.0, c().fg, true);
-                    theme::paragraph(
-                        ui,
-                        tr.t_args(
-                            "gui-remote-runs",
-                            &[
-                                Arg::text("version", &current.version.version),
-                                Arg::text("java", &current.version.java.version),
-                                Arg::text("command", &current.target.command),
-                            ],
-                        ),
-                        12.0,
-                        c().muted_fg,
-                    );
-                });
-            theme::rule(ui);
-            ui.add_space(4.0);
-            if MenuItem::new(&tr.t("gui-remote-disconnect"))
-                .icon(icons::UNPLUG)
-                .show(ui)
-                .clicked()
-            {
-                chosen = Some(BadgeOut::Disconnect);
-            }
-            if MenuItem::new(&tr.t("gui-remote-menu-connection"))
-                .icon(icons::SERVER)
-                .key(&tr.keys("Ctrl+9"))
-                .show(ui)
-                .clicked()
-            {
-                chosen = Some(BadgeOut::Connection);
-            }
-        });
+    popover::menu(&response, MENU, |ui| {
+        popover::menu_head(
+            ui,
+            &current.target.destination,
+            &tr.t_args(
+                "gui-remote-runs",
+                &[
+                    Arg::text("version", &current.version.version),
+                    Arg::text("java", &current.version.java.version),
+                    Arg::text("command", &current.target.command),
+                ],
+            ),
+        );
+        if MenuItem::new(&tr.t("gui-remote-disconnect"))
+            .icon(icons::UNPLUG)
+            .show(ui)
+            .clicked()
+        {
+            chosen = Some(BadgeOut::Disconnect);
+        }
+        if MenuItem::new(&tr.t("gui-remote-menu-connection"))
+            .icon(icons::SERVER)
+            .key(&tr.keys("Ctrl+9"))
+            .show(ui)
+            .clicked()
+        {
+            chosen = Some(BadgeOut::Connection);
+        }
+    });
     chosen
 }
 
@@ -760,11 +711,9 @@ pub fn prompt_dialog(
             // No action takes the focus: the field does.
             .actions(&actions, 0, usize::MAX)
             .show(ctx, |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     ssh_text(ui, &prompt.text);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                    layout::hbox(ui, layout::GAP_S, |ui| {
                         let toggle = if secret { 0.0 } else { 44.0 };
                         let field = TextField::new(("askpass-field", prompt.id), &mut input.text)
                             .lead(icons::KEY_ROUND)
@@ -816,14 +765,7 @@ pub fn prompt_dialog(
 
 /// ssh's own text, as it asked it: English, as ssh's messages are.
 fn ssh_text(ui: &mut Ui, text: &str) {
-    Frame::new()
-        .fill(c().muted)
-        .corner_radius(theme::RADIUS)
-        .inner_margin(Margin::same(12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace().color(c().fg)).wrap());
-        });
+    output::lines(ui, [text]);
 }
 
 /// What ssh waits for without a question, such as a touch of a security key: a card at the top,
@@ -834,24 +776,16 @@ fn notice(ctx: &egui::Context, text: &str) {
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 56.0))
         .show(ctx, |ui| {
-            Frame::new()
-                .fill(c().card)
-                .stroke(Stroke::new(1.0, c().border))
-                .corner_radius(10)
-                .inner_margin(Margin::same(16))
-                .shadow(ctx.global_style().visuals.window_shadow)
-                .show(ui, |ui| {
-                    ui.set_max_width(420.0);
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        theme::spinner(ui, 14.0);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            theme::label(ui, tr.t("gui-askpass-notice-title"), 13.0, c().fg, true);
-                            theme::paragraph(ui, text, 12.0, c().muted_fg);
-                        });
+            dialog::frame(ctx, 16).show(ui, |ui| {
+                ui.set_max_width(420.0);
+                layout::hbox_top(ui, 10.0, |ui| {
+                    theme::spinner(ui, 14.0);
+                    layout::vbox(ui, layout::GAP_XS, |ui| {
+                        theme::role(ui, Role::Strong, tr.t("gui-askpass-notice-title"));
+                        theme::role_wrap(ui, Role::Secondary, text);
                     });
                 });
+            });
         });
 }
 

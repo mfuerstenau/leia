@@ -645,7 +645,7 @@ mod tests {
                     .key("Ctrl+Shift+R")
                     .show(ui),
             ];
-            assert_eq!(segmented, crate::widgets::field::HEIGHT);
+            assert_eq!(segmented, crate::field::HEIGHT);
             items
         });
         for rect in rects {

@@ -15,16 +15,32 @@ use egui::{
     pos2, vec2,
 };
 
-use crate::i18n::{Arg, Tr};
-use crate::widgets::text_select::select_by_pointer;
-pub use crate::widgets::text_select::{Selection, Spot};
+use crate::text_select::select_by_pointer;
+pub use crate::text_select::{Selection, Spot};
+use crate::words::{Text, Words};
 use crate::{
-    theme::{self, c},
-    widgets::{
-        states::paint_skeleton,
-        table::{keep_the_wheel, style_scroll_bar},
-    },
+    states::paint_skeleton,
+    table::{keep_the_wheel, style_scroll_bar},
+    theme::{self, Role, c},
 };
+
+/// A short report whole, such as ssh's last lines: each line in monospace, as it is, wrapped, in
+/// a muted box the width wide. A long one is an [`Output`].
+pub fn lines<'a>(ui: &mut Ui, lines: impl IntoIterator<Item = &'a str>) {
+    egui::Frame::new()
+        .fill(c().muted)
+        .corner_radius(theme::RADIUS)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for line in lines {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(line).monospace().color(c().fg)).wrap(),
+                );
+            }
+        });
+}
 
 /// A line's height: Hack at 12 px and its leading.
 pub const LINE: f32 = 18.0;
@@ -134,7 +150,8 @@ impl<'a> Output<'a> {
 
     /// Draws the header and the pane over `report`.
     pub fn show(self, ui: &mut Ui, report: &Lines<'_>) -> OutputResponse {
-        let tr = &crate::words::tr(ui.ctx());
+        let words = crate::words::words(ui.ctx());
+        let tr = &*words;
         let memory_id = self.id.with(report.list);
         let remembered: Option<Memory> = ui.ctx().data(|d| d.get_temp(memory_id));
         let fresh = remembered.is_none();
@@ -155,26 +172,23 @@ impl<'a> Output<'a> {
 
         // The header: the title, the lines shown, and Follow.
         let mut switched = None;
-        theme::row(ui, 20.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, self.title, 13.0, c().fg, true);
-            theme::label(
+        crate::layout::row(ui, 20.0, crate::layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, self.title);
+            theme::role(
                 ui,
+                Role::Secondary,
                 shown(tr, shown_top, rows, report.count),
-                12.0,
-                c().muted_fg,
-                false,
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let switch = theme::switch(ui, follow).on_hover_text(tr.t(if follow {
-                    "gui-output-follow-stop"
+            crate::layout::at_right(ui, crate::layout::GAP_S, |ui| {
+                let switch = theme::switch(ui, follow).on_hover_text(tr.text(if follow {
+                    Text::OutputFollowStop
                 } else {
-                    "gui-output-follow-start"
+                    Text::OutputFollowStart
                 }));
                 if switch.clicked() {
                     switched = Some(!follow);
                 }
-                theme::label(ui, tr.t("gui-output-follow"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.text(Text::OutputFollow));
             });
         });
         // 8 px between the header and the pane, whatever the page's spacing.
@@ -425,7 +439,7 @@ impl<'a> Output<'a> {
         );
         theme::focus_ring_at(ui, &pane, rect, 8);
         if report.count == 0 {
-            let nothing = tr.t("gui-output-nothing-yet");
+            let nothing = tr.text(Text::OutputNothingYet);
             let (title, body) = self.empty.unwrap_or((&nothing, ""));
             let middle = rect.center();
             ui.painter().text(
@@ -454,7 +468,7 @@ impl<'a> Output<'a> {
         let mut menu_copied = None;
         pane.context_menu(|ui| {
             if let Some((from, to)) = selection
-                && super::button::menu_item(ui, &tr.t("gui-action-copy")).clicked()
+                && super::button::menu_item(ui, &tr.text(Text::Copy)).clicked()
             {
                 let copied = selected_text(report.lines, report.offset, from, to);
                 ui.ctx().copy_text(copied.text);
@@ -465,12 +479,12 @@ impl<'a> Output<'a> {
                 .and_then(|i| i.checked_sub(report.offset))
                 .and_then(|k| report.lines.get(k));
             if let Some((text, _)) = text
-                && super::button::menu_item(ui, &tr.t("gui-output-copy-line")).clicked()
+                && super::button::menu_item(ui, &tr.text(Text::OutputCopyLine)).clicked()
             {
                 ui.ctx().copy_text((*text).to_owned());
                 ui.close();
             }
-            if super::button::menu_item(ui, &tr.t("gui-output-copy-loaded")).clicked() {
+            if super::button::menu_item(ui, &tr.text(Text::OutputCopyLoaded)).clicked() {
                 let all: Vec<&str> = report.lines.iter().map(|(t, _)| *t).collect();
                 ui.ctx().copy_text(all.join("\n"));
                 ui.close();
@@ -566,19 +580,15 @@ pub fn selected_text(lines: &[(&str, Tone)], offset: usize, from: Spot, to: Spot
 }
 
 /// `lines 3–40 of 212`, or that nothing came yet.
-pub fn shown(tr: &Tr, top: usize, rows: usize, count: usize) -> String {
+pub fn shown(tr: &dyn Words, top: usize, rows: usize, count: usize) -> String {
     if count == 0 {
-        tr.t("gui-output-shown-none")
+        tr.text(Text::OutputShownNone)
     } else {
-        let first = top.min(count - 1) + 1;
-        tr.t_args(
-            "gui-output-shown",
-            &[
-                Arg::number("first", first as i64),
-                Arg::number("last", (top + rows).min(count) as i64),
-                Arg::number("count", count as i64),
-            ],
-        )
+        tr.text(Text::OutputShown {
+            first: top.min(count - 1) + 1,
+            last: (top + rows).min(count),
+            count,
+        })
     }
 }
 
@@ -669,7 +679,7 @@ mod tests {
 
     #[test]
     fn shown_says_the_lines_in_view() {
-        let tr = &crate::words::english();
+        let tr = &crate::words::English;
         assert_eq!(shown(tr, 0, 10, 0), "nothing yet");
         assert_eq!(shown(tr, 0, 10, 4), "lines 1–4 of 4");
         assert_eq!(shown(tr, 30, 10, 212), "lines 31–40 of 212");

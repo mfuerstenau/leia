@@ -16,7 +16,6 @@ use egui::{Key, Modifiers, Ui};
 
 use crate::{
     i18n::Arg,
-    keys,
     methods::{CopyLog, ScrollLog, SetLogLevel, StartLogWindow},
     protocol::{
         LogLevel, LogLevelParams, LogScrollParams, LogView, SessionChanged, SessionParams,
@@ -26,14 +25,16 @@ use crate::{
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        button::Size,
-        field::Select,
-        output::{Lines, Output, Tone},
-    },
 };
+use leia_widgets::{
+    alert::{Kind, alert},
+    button::Size,
+    field::Select,
+    keys,
+    output::{Lines, Output, Tone},
+    theme::{self, Variant, c},
+};
+use leia_widgets::{layout, theme::Role};
 
 /// How many lines the view carries on either side of its anchor: more than a pane shows.
 const WINDOW: i32 = 200;
@@ -195,17 +196,7 @@ impl LogScreen {
             return;
         }
         let Some(view) = self.session.view().cloned() else {
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-log-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-log-not-started");
             return;
         };
         let mut asks = Vec::new();
@@ -273,11 +264,10 @@ impl LogScreen {
             .collect();
         let mut asks = Vec::new();
         let dropped = log.dropped();
-        theme::row(ui, 36.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
+        layout::row(ui, 36.0, layout::GAP_L, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("common-check-level"));
                 let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 if let Some(i) = Select::new(
@@ -293,8 +283,9 @@ impl LogScreen {
                 }
             });
             if dropped > 0 {
-                theme::label(
+                theme::role(
                     ui,
+                    Role::Secondary,
                     tr.t_args(
                         "gui-log-dropped",
                         &[Arg::number(
@@ -302,19 +293,15 @@ impl LogScreen {
                             i64::try_from(dropped).unwrap_or(i64::MAX),
                         )],
                     ),
-                    12.0,
-                    c().muted_fg,
-                    false,
                 );
             }
             if let Some(message) = &self.message {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    theme::icon(ui, crate::icons::CHECK, 14.0, c().green);
+                layout::hbox(ui, 6.0, |ui| {
+                    theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                     theme::label(ui, message, 12.0, c().green, true);
                 });
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            layout::at_right(ui, layout::GAP_L, |ui| {
                 let any = !lines.is_empty();
                 let copy = ui
                     .add_enabled_ui(any, |ui| {
@@ -385,12 +372,11 @@ impl LogScreen {
 /// (Ctrl+Shift+C).
 fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 16.0;
+    layout::row(ui, 36.0, layout::GAP_L, |ui| {
         // Centred in the row's height, the label on the select's middle.
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-level"));
             let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             if let Some(i) = Select::new("log-level", &level_name(tr, view.level), &names)
@@ -403,28 +389,25 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
             }
         });
         if let Some(dropped) = dropped_line(tr, view) {
-            theme::label(ui, dropped, 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, dropped);
         }
         if view.logged != view.level {
-            theme::label(
+            theme::role(
                 ui,
+                Role::Secondary,
                 tr.t_args(
                     "gui-log-logs-at",
                     &[Arg::text("level", level_name(tr, view.logged))],
                 ),
-                12.0,
-                c().muted_fg,
-                false,
             );
         }
         if let Some(message) = message {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                theme::icon(ui, crate::icons::CHECK, 14.0, c().green);
+            layout::hbox(ui, 6.0, |ui| {
+                theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                 theme::label(ui, message, 12.0, c().green, true);
             });
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        layout::at_right(ui, layout::GAP_L, |ui| {
             let any = view.line_count > 0;
             let copy = ui
                 .add_enabled_ui(any, |ui| {

@@ -60,6 +60,14 @@ public abstract class ViewSession<V> implements ScreenSession {
         // Nothing to watch.
     }
 
+    /**
+     * Before the view of an event is made: what the session asks for itself, such as the next page of
+     * a list that a sort loads whole (ADR 0170).
+     */
+    protected void beforeView() {
+        // Nothing to ask for.
+    }
+
     /** Whether the session was closed or ended: its replies and polls change nothing then. */
     protected final boolean isClosed() {
         return closed;
@@ -72,6 +80,7 @@ public abstract class ViewSession<V> implements ScreenSession {
 
     /** The view, as an operation's answer: a new version if it changed, handed out. */
     protected final V answer() {
+        beforeView();
         V content = view(0);
         if (!content.equals(shown)) {
             shown = content;
@@ -87,6 +96,7 @@ public abstract class ViewSession<V> implements ScreenSession {
         if (closed) {
             return;
         }
+        beforeView();
         V content = view(0);
         if (!content.equals(shown)) {
             shown = content;

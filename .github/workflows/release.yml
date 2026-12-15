@@ -83,7 +83,7 @@ jobs:
         working-directory: leia-egui
         env:
           LEIA: ${{ github.workspace }}/leia-app/build/leia/leia
-        run: cargo test --locked -- --include-ignored
+        run: cargo test --locked --workspace -- --include-ignored
 
   gui-linux:
     name: GUI for Linux
@@ -106,8 +106,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev
       - name: Check
         run: |
-          cargo fmt --check
-          cargo clippy --locked -- -D warnings
+          cargo fmt --all --check
+          cargo clippy --locked --workspace -- -D warnings
           cargo deny --locked check
       # THIRD-PARTY.md must list the crates of Cargo.lock as they are.
       - name: Licenses up to date

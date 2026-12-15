@@ -765,3 +765,7 @@ client-analyzer-input-stem-file = Pfad der Wörterbuch-Datei nach @ angeben.
 client-analyzer-input-stem-pair = Jede Ersetzung als Wort=Stamm angeben.
 client-analyzer-input-whole-number = Ganze Zahl von { $min } bis { $max } angeben.
 client-analyzer-input-shingle-size = Größe als min-max angeben, etwa 2-3, beide mindestens 2.
+
+## Eine Liste, im Client als Ganzes sortiert (ADR 0170).
+
+client-sort-too-many = Zu viele Zeilen zum Sortieren: mehr als { $count }

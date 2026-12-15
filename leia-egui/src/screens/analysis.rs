@@ -14,34 +14,37 @@ mod stop_words;
 
 use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
 
-use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::num,
     i18n::Arg,
-    icons, keys,
+    list_sort,
     methods::{
-        AnalyzeAnalysisValue, ClearAnalysisStopWords, DropAnalysisFieldAnalyzer, RepeatAnalysis,
-        ScrollAnalysis, SelectAnalysisStep, SelectAnalysisToken, SetAnalysisField,
+        AnalyzeAnalysisValue, ClearAnalysisStopWords, DropAnalysisFieldAnalyzer, OrderAnalysis,
+        RepeatAnalysis, ScrollAnalysis, SelectAnalysisStep, SelectAnalysisToken, SetAnalysisField,
         StartAnalysisScreen, StartAnalysisStopWords, StopAnalysisStopWords, SubmitAnalysis,
         TryAnalysisAnalyzer,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerParams, AnalysisComponentsState, AnalysisFieldParams,
-        AnalysisRowParams, AnalysisScrollParams, AnalysisStep, AnalysisStepKind,
-        AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams, AnalysisView, Float64,
-        OpenIndexResult, SessionChanged, SessionParams, StartAnalysisScreenParams, Token,
+        AnalysisOrderParams, AnalysisRowParams, AnalysisScrollParams, AnalysisStep,
+        AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
+        AnalysisView, Float64, ListColumn, OpenIndexResult, SessionChanged, SessionParams,
+        StartAnalysisScreenParams, Token,
     },
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Tone, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        split, states,
-        table::{Column, Height, RowState, Table, TableResponse, Width, Window},
-    },
     words,
 };
+use leia_widgets::details::Props;
+use leia_widgets::{
+    alert::{self, Kind, alert},
+    icons, keys, split, states,
+    table::{Column, Height, RowState, Table, TableResponse, Width, Windowed},
+    theme::{self, Tone, Variant, c},
+};
+use leia_widgets::{button::Size, field::Select};
+use leia_widgets::{layout, theme::Role};
 
 use form::AnalyzerForm;
 use stop_words::StopWordsForm;
@@ -214,6 +217,13 @@ impl AnalysisScreen {
                     row,
                 });
             }
+            Ask::Order(by, descending) => {
+                self.call::<OrderAnalysis>(client, |session| AnalysisOrderParams {
+                    session,
+                    by,
+                    descending,
+                });
+            }
             Ask::StopWords(start) => {
                 self.call::<StartAnalysisStopWords>(client, |session| AnalysisStopWordsParams {
                     session,
@@ -255,17 +265,7 @@ impl AnalysisScreen {
                 &Nav::Analysis.title(tr),
                 &tr.t("gui-analysis-description"),
             );
-            if let Some(error) = &self.session.error {
-                alert(
-                    ui,
-                    Kind::Error,
-                    &tr.t("gui-analysis-not-started"),
-                    &error.message,
-                    &[],
-                );
-            } else {
-                theme::spinner(ui, 16.0);
-            }
+            super::starting(ui, self.session.error.as_ref(), "gui-analysis-not-started");
             return None;
         };
         self.follow(&view);
@@ -382,47 +382,31 @@ impl AnalysisScreen {
     /// analyzer's dialog and the stop words'.
     fn analyzer_bar(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
         let compact = theme::compact(ui);
-        Frame::new()
-            .fill(c().muted)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin {
-                left: 12,
-                right: 8,
-                top: 8,
-                bottom: 8,
-            })
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                theme::row(ui, 34.0, |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    theme::label(
-                        ui,
-                        crate::words::tr(ui.ctx()).t("gui-analysis-for"),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
-                    self.field_select(ui, view, asks);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        self.bar_buttons(ui, view, asks);
-                        if !compact {
-                            badges(ui, view);
-                            analyzer_words(ui, view);
-                        }
+        alert::panel(ui, |ui| {
+            layout::row(ui, 34.0, 10.0, |ui| {
+                theme::role(
+                    ui,
+                    Role::Secondary,
+                    crate::words::tr(ui.ctx()).t("gui-analysis-for"),
+                );
+                self.field_select(ui, view, asks);
+                layout::at_right(ui, layout::GAP_S, |ui| {
+                    self.bar_buttons(ui, view, asks);
+                    if !compact {
+                        badges(ui, view);
+                        analyzer_words(ui, view);
+                    }
+                });
+            });
+            if compact {
+                layout::row(ui, 24.0, layout::GAP_S, |ui| {
+                    layout::at_right(ui, layout::GAP_S, |ui| {
+                        badges(ui, view);
+                        analyzer_words(ui, view);
                     });
                 });
-                if compact {
-                    theme::row(ui, 24.0, |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            badges(ui, view);
-                            analyzer_words(ui, view);
-                        });
-                    });
-                }
-            });
+            }
+        });
     }
 
     fn field_select(&self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
@@ -531,17 +515,15 @@ impl AnalysisScreen {
         let text = shown.inner;
         theme::focus_ring_at(ui, &text, shown.response.rect, theme::RADIUS);
         keys::cap(&text, "/");
-        theme::row(ui, 32.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+        layout::row(ui, 32.0, 10.0, |ui| {
             if let Some(origin) = &view.origin {
                 theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
-                theme::truncated(ui, words::text(tr, origin), 12.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Secondary, words::text(tr, origin));
             }
             if stale(view, &self.text) {
                 theme::label(ui, tr.t("gui-analysis-stale"), 12.0, c().amber, false);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 let analyze =
                     theme::small_button(ui, &tr.t("gui-analysis-analyze"), Variant::Primary)
                         .on_hover_text(
@@ -613,6 +595,8 @@ enum Ask {
     Step(i32),
     Token(i32),
     Scroll(i64, i32),
+    /// Sorts the tokens by a column, or back to their own order (ADR 0170).
+    Order(Option<ListColumn>, bool),
     StopWords(stop_words::Start),
     StopStopWords,
     ClearStopWords,
@@ -728,8 +712,7 @@ fn panes(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
 fn steps_bar(ui: &mut Ui, view: &AnalysisView) -> Vec<Ask> {
     let selected = view.step.and_then(|s| usize::try_from(s).ok());
     let mut asks = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 8.0);
+    layout::flow(ui, 6.0, 8.0, |ui| {
         for (i, step) in view.steps.iter().enumerate() {
             if i > 0 {
                 theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
@@ -778,16 +761,15 @@ fn heading(ui: &mut Ui, title: &str, detail: &str) {
 
 /// A [`heading`] with a `note` after its detail, in a colour of its own.
 fn heading_with(ui: &mut Ui, title: &str, detail: &str, note: Option<(String, egui::Color32)>) {
-    theme::row(ui, HEADING - 8.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
+    layout::row(ui, HEADING - 8.0, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, title);
         match note {
             Some((note, colour)) => {
-                theme::label(ui, detail, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, detail);
                 theme::truncated(ui, note.as_str(), 12.0, colour, false);
             }
             None => {
-                theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+                theme::role_cut(ui, Role::Secondary, detail);
             }
         }
     });
@@ -828,6 +810,20 @@ enum TokenColumn {
     Docs,
     Offsets,
     Type,
+}
+
+impl TokenColumn {
+    /// The tokens' column that leia sorts them by (ADR 0170); none for the gap.
+    fn list_column(self) -> Option<ListColumn> {
+        match self {
+            TokenColumn::Position => Some(ListColumn::Position),
+            TokenColumn::Gap => None,
+            TokenColumn::Term => Some(ListColumn::Term),
+            TokenColumn::Docs => Some(ListColumn::Docs),
+            TokenColumn::Offsets => Some(ListColumn::Offsets),
+            TokenColumn::Type => Some(ListColumn::Type),
+        }
+    }
 }
 
 const TOKEN_DOCS: f32 = 72.0;
@@ -909,26 +905,19 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
             ),
             &tr.t("gui-analysis-text-after-detail"),
         );
-        Frame::new()
-            .fill(c().bg)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_height(height - HEADING - 24.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("analysis-char-text")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        theme::paragraph(
-                            ui,
-                            view.char_filter_text.clone().unwrap_or_default(),
-                            13.0,
-                            c().fg,
-                        );
-                    });
-            });
+        theme::inset(ui, |ui| {
+            ui.set_height(height - HEADING - 24.0);
+            egui::ScrollArea::vertical()
+                .id_salt("analysis-char-text")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    theme::role_wrap(
+                        ui,
+                        Role::Body,
+                        view.char_filter_text.clone().unwrap_or_default(),
+                    );
+                });
+        });
         return Vec::new();
     }
     let Some(tokens) = &view.tokens else {
@@ -970,16 +959,15 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
             docs: tokens.doc_freqs.get(i).copied(),
         })
         .collect();
-    let window = Window {
-        list: tokens.list,
-        offset: usize::try_from(tokens.offset).unwrap_or(0),
-        rows: &rows,
-        size: usize::try_from(tokens.size)
+    let window = Windowed::new(
+        tokens.list,
+        usize::try_from(tokens.offset).unwrap_or(0),
+        &rows,
+        usize::try_from(tokens.size)
             .unwrap_or(0)
             .max(tokens.tokens.len()),
-        selected: usize::try_from(tokens.selected).ok(),
-        more: false,
-    };
+    )
+    .selection(usize::try_from(tokens.selected).ok());
     if tokens.size == 0 {
         ui.add_space(24.0);
         states::empty_state(
@@ -1011,19 +999,24 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
         .zip(&titles)
         .map(|(kind, title)| match kind {
             TokenColumn::Position => Column::right(title, Width::Fixed(52.0)),
-            TokenColumn::Gap => Column::left(title, Width::Fixed(12.0)),
+            TokenColumn::Gap => Column::spacer(Width::Fixed(12.0)),
             TokenColumn::Term => Column::left(title, Width::Fill(1.0)),
             TokenColumn::Docs => Column::right(title, Width::Fixed(TOKEN_DOCS)),
             TokenColumn::Offsets => Column::left(title, Width::Fixed(TOKEN_OFFSETS)),
             TokenColumn::Type => Column::left(title, Width::Fixed(TOKEN_TYPE)),
         })
         .collect();
-    let response = Table::new("analysis-tokens", &columns)
+    let sorts: Vec<Option<ListColumn>> = kinds.iter().map(|kind| kind.list_column()).collect();
+    let refused = list_sort::refusal(tr, tokens.sort.as_ref());
+    let mut window = list_sort::windowed(window, tokens.sort.as_ref(), &sorts, refused.as_deref());
+    let mut response = TableResponse::default();
+    Table::new("analysis-tokens", &columns)
         .height(Height::Fixed(height - HEADING))
         .horizontal_arrows()
         .show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, row: &TokenRow, column, state| {
                 let token = row.token;
                 let stacked = token.position_increment == 0;
@@ -1047,10 +1040,10 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
                         }
                     }
                     Some(TokenColumn::Offsets) => {
-                        theme::label(ui, offsets(token), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, offsets(token));
                     }
                     Some(TokenColumn::Type) => {
-                        theme::truncated(ui, token.type_.as_str(), 12.0, c().muted_fg, false);
+                        theme::role_cut(ui, Role::Secondary, token.type_.as_str());
                     }
                     Some(TokenColumn::Gap) | None => {}
                 }
@@ -1070,13 +1063,20 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
                     .collect()
             },
         );
-    asks_of(tokens.list, &response)
+    asks_of(tokens.list, &sorts, &response)
 }
 
-fn asks_of(list: i64, response: &TableResponse) -> Vec<Ask> {
+/// What the tokens' table asked for; `columns` is the list column of each of its columns.
+fn asks_of(list: i64, columns: &[Option<ListColumn>], response: &TableResponse) -> Vec<Ask> {
     let row = |r: usize| i32::try_from(r).unwrap_or(i32::MAX);
     let mut asks = Vec::new();
-    if let Some(r) = response.scroll {
+    if let Some((by, descending)) = response.sort.and_then(|s| list_sort::asked(s, columns)) {
+        asks.push(Ask::Order(Some(by), descending));
+    }
+    if response.stop_sorting {
+        asks.push(Ask::Order(None, false));
+    }
+    if let Some(r) = response.load {
         asks.push(Ask::Scroll(list, row(r)));
     }
     if let Some(r) = response.select.or(response.activate) {
@@ -1101,9 +1101,8 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                theme::truncated(ui, token.term.as_str(), 16.0, c().fg, true);
+            layout::vbox(ui, layout::GAP_XS, |ui| {
+                theme::role_cut(ui, Role::PaneTitle, token.term.as_str());
                 let place = if token.position_increment == 0 {
                     tr.t("gui-analysis-stacked-on")
                 } else {
@@ -1112,10 +1111,9 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
                         &[Arg::text("position", token.position.to_string())],
                     )
                 };
-                theme::label(ui, place, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, place);
             });
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
+            layout::vbox(ui, layout::GAP_XS, |ui| {
                 prop(
                     ui,
                     &tr.t("gui-analysis-attr-position"),
@@ -1146,7 +1144,7 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
             for a in &token.attributes {
                 if attribute != Some(a.attribute.as_str()) {
                     theme::rule(ui);
-                    theme::label(ui, a.attribute.as_str(), 13.0, c().fg, true);
+                    theme::role(ui, Role::Strong, a.attribute.as_str());
                     attribute = Some(a.attribute.as_str());
                 }
                 prop(ui, &a.key, &a.value, true);
@@ -1154,17 +1152,11 @@ fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
         });
 }
 
+/// A token's attribute: in monospace if `mono`.
 fn prop(ui: &mut Ui, label: &str, value: &str, mono: bool) {
-    theme::row(ui, 16.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui(egui::vec2(96.0, 16.0), |ui| {
-            theme::truncated(ui, label, 12.0, c().muted_fg, false);
-        });
-        let text = theme::text(value, 12.0, c().fg, false);
-        let text = if mono { text.monospace() } else { text };
-        let response = ui.add(egui::Label::new(text).truncate());
-        theme::copy_menu(ui, &response, value.to_owned());
-    });
+    let props = Props::new(96.0).cut();
+    let props = if mono { props.mono() } else { props };
+    props.row(ui, label, value);
 }
 
 #[cfg(test)]

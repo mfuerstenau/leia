@@ -9,23 +9,24 @@
 //! Close (Ctrl+Shift+W) closes the index and stops its jobs (`closeIndex`); the sessions that need
 //! it end, and the app goes back to the open window with the path.
 
-use egui::{
-    Align, Frame, Key, Layout, Margin, Modifiers, Popup, PopupCloseBehavior, RectAlign, Response,
-    Stroke, Ui,
-};
+use egui::{Frame, Key, Margin, Modifiers, Popup, Response, Ui};
 
 use crate::i18n::{Arg, Tr};
-use crate::widgets::button::{Button, MenuItem, Side, Size};
 use crate::{
     format::{self, tilde},
-    icons,
     methods::{CloseIndex, ReopenIndex},
     protocol::{
         CloseIndexParams, CloseIndexResult, Feature, OpenIndexResult, OpenMode, ReopenIndexParams,
         ReopenIndexResult,
     },
     rpc::{Call, Pending, RpcError},
-    theme::{self, Tone, c},
+};
+use leia_widgets::button::{Button, MenuItem, Side, Size};
+use leia_widgets::popover;
+use leia_widgets::status;
+use leia_widgets::{
+    icons,
+    theme::{self, Tone},
 };
 
 const MENU: f32 = 296.0;
@@ -152,74 +153,47 @@ impl IndexMenu {
         if std::mem::take(&mut self.show) {
             Popup::open_id(ui.ctx(), id);
         }
-        let frame = Frame::new()
-            .fill(c().card)
-            .stroke(Stroke::new(1.0, c().border))
-            .corner_radius(8)
-            .inner_margin(Margin::same(6))
-            .shadow(ui.visuals().popup_shadow);
         let mut chosen = None;
-        Popup::from_toggle_button_response(&response)
-            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-            .align(RectAlign::BOTTOM_END)
-            .gap(6.0)
-            .frame(frame)
-            .width(MENU)
-            .show(|ui| {
-                ui.set_width(MENU - 12.0);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                Frame::new()
-                    .inner_margin(Margin {
-                        left: 8,
-                        right: 8,
-                        top: 4,
-                        bottom: 6,
-                    })
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::truncated(ui, tilde(&opened.path), 13.0, c().fg, true);
-                        theme::paragraph(ui, read_by(tr, opened), 12.0, c().muted_fg);
-                    });
-                theme::rule(ui);
+        popover::menu(&response, MENU, |ui| {
+            popover::menu_head(ui, &tilde(&opened.path), &read_by(tr, opened));
+            let why = why_not(tr, opened);
+            let busy = self.reopen.is_some();
+            if menu_item(
+                ui,
+                icons::ROTATE_CW,
+                &tr.t("common-feature-reopen"),
+                &tr.keys("Ctrl+Shift+R"),
+                why.is_none() && !busy,
+            )
+            .clicked()
+            {
+                chosen = Some(true);
+            }
+            if menu_item(
+                ui,
+                icons::FOLDER_X,
+                &tr.t("gui-action-close"),
+                &tr.keys("Ctrl+Shift+W"),
+                self.close.is_none(),
+            )
+            .clicked()
+            {
+                chosen = Some(false);
+            }
+            if let Some(why) = why {
+                note(ui, icons::INFO, Tone::Neutral, &why);
+            }
+            if let Some(outcome) = &self.outcome {
                 ui.add_space(4.0);
-                let why = why_not(tr, opened);
-                let busy = self.reopen.is_some();
-                if menu_item(
-                    ui,
-                    icons::ROTATE_CW,
-                    &tr.t("common-feature-reopen"),
-                    &tr.keys("Ctrl+Shift+R"),
-                    why.is_none() && !busy,
-                )
-                .clicked()
-                {
-                    chosen = Some(true);
-                }
-                if menu_item(
-                    ui,
-                    icons::FOLDER_X,
-                    &tr.t("gui-action-close"),
-                    &tr.keys("Ctrl+Shift+W"),
-                    self.close.is_none(),
-                )
-                .clicked()
-                {
-                    chosen = Some(false);
-                }
-                if let Some(why) = why {
-                    note(ui, None, &why, c().muted_fg);
-                }
-                if let Some(outcome) = &self.outcome {
-                    ui.add_space(4.0);
-                    theme::rule(ui);
-                    let (glyph, color) = match outcome.tone {
-                        Tone::Success => (icons::ROTATE_CW, c().green),
-                        Tone::Error => (icons::CIRCLE_X, c().red),
-                        _ => (icons::CHECK, c().muted_fg),
-                    };
-                    note(ui, Some(glyph), &outcome.text, color);
-                }
-            });
+                theme::rule(ui);
+                let (glyph, tone) = match outcome.tone {
+                    Tone::Success => (icons::ROTATE_CW, Tone::Success),
+                    Tone::Error => (icons::CIRCLE_X, Tone::Error),
+                    _ => (icons::CHECK, Tone::Neutral),
+                };
+                note(ui, glyph, tone, &outcome.text);
+            }
+        });
         match chosen {
             Some(true) => self.reopen(tr, client, opened),
             Some(false) => {
@@ -380,7 +354,7 @@ fn menu_item(ui: &mut Ui, glyph: &str, label: &str, key: &str, enabled: bool) ->
 }
 
 /// A line under the items: why Reopen can't be used, or how the last reopen went.
-fn note(ui: &mut Ui, glyph: Option<&str>, text: &str, color: egui::Color32) {
+fn note(ui: &mut Ui, glyph: &str, tone: Tone, text: &str) {
     Frame::new()
         .inner_margin(Margin {
             left: 8,
@@ -388,15 +362,7 @@ fn note(ui: &mut Ui, glyph: Option<&str>, text: &str, color: egui::Color32) {
             top: 4,
             bottom: 2,
         })
-        .show(ui, |ui| {
-            ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if let Some(glyph) = glyph {
-                    theme::icon(ui, glyph, 14.0, color);
-                }
-                theme::paragraph(ui, text, 12.0, color);
-            });
-        });
+        .show(ui, |ui| status::hint(ui, glyph, tone, text));
 }
 
 #[cfg(test)]

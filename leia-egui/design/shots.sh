@@ -94,6 +94,9 @@ shots() {
     shot terms-zinc-light --screen terms "${demo[@]}" "${light[@]}" "${body_2024[@]}"
     shot terms-nord --screen terms "${demo[@]}" "${nord[@]}" "${body_2024[@]}"
     shot terms-compact --screen terms "${demo[@]}" --size 680x1040
+    # body's terms sorted by Docs, the most first: Alt+S to Term, to Docs, Alt+Shift+S around (ADR 0170).
+    shot terms-sorted --screen terms "${demo[@]}" --press arrowdown --press arrowdown --press arrowdown \
+        --press enter --press f7 --press alt+s --press f7 --press alt+s --press f7 --press alt+shift+s
     shot terms-points --screen terms "${demo[@]}" "${down12[@]}" "${leaf[@]}"
     shot terms-graph --screen terms "${demo[@]}" "${down27[@]}" --press enter "${open_down[@]}" "${open_down[@]}" \
         --press f7 --press enter
@@ -196,6 +199,9 @@ shots() {
     shot commits-older --screen commits "${demo[@]}" --press arrowdown --press arrowdown --press arrowdown
     shot commits-no-reader --screen commits "${demo[@]}" --no-reader --press enter --press arrowdown
     shot commits-indexes --screen commits --open "$IX/test-indexes" --no-reader
+    # The commits by their documents, the fewest first: Alt+S four times, to the fourth column.
+    shot commits-sorted --screen commits "${demo[@]}" --press arrowdown --press f7 --press alt+s --press f7 \
+        --press alt+s --press f7 --press alt+s --press f7 --press alt+s
     # The merge hints (CO-4), of leia-core's merge-hints index
     shot commits-merge-hints --screen commits --open "$IX/merge-hints"
     shot commits-merge-hint-segment --screen commits --open "$IX/merge-hints" --press enter --press arrowdown

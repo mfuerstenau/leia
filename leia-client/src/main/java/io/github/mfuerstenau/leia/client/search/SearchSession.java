@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Request;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.JobSession;
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -32,6 +33,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchPoint;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchScoring;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -94,6 +96,9 @@ public final class SearchSession extends JobSession<SearchView, SearchSession.Po
     private final int window;
 
     private SearchModel model;
+
+    /** The lists' orders, each sorted whole here (ADR 0170). */
+    private final SearchOrders orders = new SearchOrders();
 
     /** The fields of the index, without their term statistics: a reopen with others starts the settings over. */
     private List<IndexField> schema;
@@ -346,6 +351,7 @@ public final class SearchSession extends JobSession<SearchView, SearchSession.Po
 
     /** Selects a row of {@code list}, or the nearest there is; on the last hit, fetches the next page. */
     public SearchView selectRow(SearchList list, int row) {
+        row = natural(list, row);
         switch (list) {
             case HITS -> {
                 int size = model.hitList().map(hits -> hits.hits().size()).orElse(0);
@@ -365,6 +371,7 @@ public final class SearchSession extends JobSession<SearchView, SearchSession.Po
      * The recall check's rows come whole.
      */
     public SearchView scroll(SearchList list, int row) {
+        row = natural(list, row);
         switch (list) {
             case HITS -> model.scrollHits(row).ifPresent(this::perform);
             case SCAN -> model.scrollScan(row);
@@ -373,6 +380,34 @@ public final class SearchSession extends JobSession<SearchView, SearchSession.Po
             }
         }
         return answer();
+    }
+
+    /**
+     * Sorts {@code list} by {@code by}, or back to its own order with null (ADR 0170): the hits load
+     * whole first, a page at a time, as far as a search goes; the selection stays on its row.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a column the list doesn't show, or the recall
+     *     check's rows
+     */
+    public SearchView order(SearchList list, @Nullable ListColumn by, boolean descending) throws RpcException {
+        orders.update(model);
+        orders.sort(model, list, by, descending);
+        return answer();
+    }
+
+    /** The row at {@code position} of the order {@code list} is shown in, as the model counts it. */
+    private int natural(SearchList list, int position) {
+        orders.update(model);
+        ListOrder<?> order = orders.of(list);
+        return order == null ? position : order.natural(position);
+    }
+
+    /** Fetches the next page of hits that a sort waits to have whole. */
+    @Override
+    protected void beforeView() {
+        if (orders.update(model)) {
+            model.nextHitsPage().ifPresent(this::perform);
+        }
     }
 
     /** Enter: hands the selection's document over, or searches for a recall check target's nearest. */
@@ -550,7 +585,8 @@ public final class SearchSession extends JobSession<SearchView, SearchSession.Po
     /** The session ended because the index was closed or another opened, whose server stopped its jobs: says so. */
     @Override
     protected SearchView view(long version) {
-        return SearchViews.of(model, id(), version, window, handOff);
+        orders.update(model);
+        return SearchViews.of(model, id(), version, window, handOff, orders);
     }
 
     /** Performs what the model asks of the server, or hands it to the documents screen through the view. */

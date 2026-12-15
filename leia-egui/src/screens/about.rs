@@ -11,7 +11,6 @@ use egui::{Key, Modifiers, OpenUrl, ScrollArea, Ui};
 use crate::{
     format::tilde,
     i18n::{Arg, Tr},
-    icons,
     language::Language,
     methods::Version,
     protocol::{
@@ -21,11 +20,13 @@ use crate::{
     rpc::{Call, Pending},
     screens::Nav,
     shell,
+};
+use leia_widgets::details::Props;
+use leia_widgets::{button::Size, layout, status, theme::Role};
+use leia_widgets::{
+    dialog, icons,
+    table::{Column, Height, Table, WholeRows, Width, by_text},
     theme::{self, Tone, Variant, c},
-    widgets::{
-        dialog,
-        table::{Column, Height, Table, Width, Window},
-    },
 };
 
 pub const URL: &str = "https://github.com/mfuerstenau/leia";
@@ -144,7 +145,7 @@ impl AboutWindow {
                     Tab::Notices => notices(ui, tr),
                 }
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            layout::at_right(ui, layout::GAP_S, |ui| {
                 close =
                     theme::small_button(ui, &tr.t("gui-action-close"), Variant::Outline).clicked();
             });
@@ -164,14 +165,14 @@ impl AboutWindow {
         self.header(ui);
         theme::rule(ui);
         if let Some(host) = facts.remote {
-            pair(
+            PAIRS.row(
                 ui,
                 &tr.t("gui-about-runs-on"),
                 &tr.t_args("gui-about-remote", &[Arg::text("host", host)]),
             );
         }
         if let Some(version) = &self.answered {
-            pair(
+            PAIRS.row(
                 ui,
                 &tr.t("gui-about-java"),
                 &format!(
@@ -194,48 +195,37 @@ impl AboutWindow {
             if used.remote {
                 text = format!("{text} · {}", tr.t("gui-about-remote-session")); // not words: joins two texts
             }
-            pair(ui, &tr.t("gui-about-renderer"), &text);
+            PAIRS.row(ui, &tr.t("gui-about-renderer"), &text);
         }
-        pair(ui, &tr.t("common-language"), &facts.language.text(tr));
+        PAIRS.row(ui, &tr.t("common-language"), &facts.language.text(tr));
         let warnings = facts
             .language
             .warning(tr)
             .into_iter()
             .chain(facts.language.left_out_lines(tr));
         for warning in warnings {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                theme::icon(ui, icons::ALERT_TRIANGLE, 14.0, c().amber);
-                theme::paragraph(ui, warning, 12.0, c().amber);
-            });
+            status::hint(ui, icons::ALERT_TRIANGLE, Tone::Warning, &warning);
         }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("gui-about-runtimes"), 13.0, c().fg, true);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("gui-about-runtimes"));
             runtimes_table(ui, tr, facts.runtimes);
             for server in facts.servers {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     theme::icon(ui, icons::DATABASE, 14.0, c().muted_fg);
-                    theme::paragraph(ui, server_line(tr, server), 12.0, c().fg);
+                    theme::role_wrap(ui, Role::Small, server_line(tr, server));
                 });
             }
         });
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("gui-about-open-index"), 13.0, c().fg, true);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("gui-about-open-index"));
             let Some(opened) = facts.opened else {
-                theme::label(ui, tr.t("gui-about-no-index"), 13.0, c().muted_fg, false);
+                theme::role(ui, Role::Label, tr.t("gui-about-no-index"));
                 return;
             };
-            pair(ui, &tr.t("common-path"), &tilde(&opened.path));
-            pair(ui, &tr.t("gui-about-read-by"), &read_by(tr, opened));
+            PAIRS.row(ui, &tr.t("common-path"), &tilde(&opened.path));
+            PAIRS.row(ui, &tr.t("gui-about-read-by"), &read_by(tr, opened));
             if let Some(why) = no_reader(tr, opened, facts.missing_runtime) {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::icon(ui, icons::LOCK, 14.0, c().amber);
-                    theme::paragraph(ui, why, 12.0, c().amber);
-                });
+                status::hint(ui, icons::LOCK, Tone::Warning, &why);
                 if facts.missing_runtime.is_some()
                     && theme::small_button(
                         ui,
@@ -253,8 +243,7 @@ impl AboutWindow {
     /// leia's mark, name and version, its build, and the project's link.
     fn header(&mut self, ui: &mut Ui) {
         let tr = &crate::words::tr(ui.ctx());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox(ui, layout::GAP_M, |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
             ui.painter()
                 .rect_filled(rect, egui::CornerRadius::same(8), c().primary);
@@ -265,10 +254,8 @@ impl AboutWindow {
                 egui::FontId::new(20.0, theme::semibold()),
                 c().primary_fg,
             );
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+            layout::vbox(ui, 2.0, |ui| {
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     theme::label(ui, "leia", 18.0, c().fg, true); // not words: the product's name
                     if let Some(version) = &self.answered {
                         theme::label(ui, &version.version, 14.0, c().muted_fg, false);
@@ -278,11 +265,11 @@ impl AboutWindow {
                     .answered
                     .as_ref()
                     .map_or_else(String::new, |v| build_line(tr, v));
-                theme::label(ui, build, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, build);
             });
         });
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+        // At Copy link's height, so that the link lines up with it.
+        layout::row(ui, Size::Small.height(), 6.0, |ui| {
             theme::icon(ui, icons::EXTERNAL_LINK, 13.0, c().blue);
             let link = theme::label(ui, URL, 12.0, c().blue, false)
                 .interact(egui::Sense::click())
@@ -291,7 +278,7 @@ impl AboutWindow {
             if link.clicked() {
                 ui.ctx().open_url(OpenUrl::new_tab(URL));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            layout::at_right(ui, 6.0, |ui| {
                 let label = tr.t(if self.copied {
                     "gui-about-copied"
                 } else {
@@ -306,17 +293,8 @@ impl AboutWindow {
     }
 }
 
-/// A label and its value on a line.
-fn pair(ui: &mut Ui, label: &str, value: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        ui.allocate_ui(egui::vec2(96.0, 18.0), |ui| {
-            ui.set_width(96.0);
-            theme::label(ui, label, 13.0, c().muted_fg, false);
-        });
-        theme::paragraph(ui, value, 13.0, c().fg);
-    });
-}
+/// About's facts, larger, wrapped.
+const PAIRS: Props = Props::new(96.0).large().wrap().top();
 
 fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
     if runtimes.is_empty() {
@@ -337,22 +315,33 @@ fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
         Column::left(&titles[3], Width::Fixed(108.0)),
         Column::left(&titles[4], Width::Fill(1.0)),
     ];
+    let texts = |runtime: &RuntimeFolder| {
+        vec![
+            runtime.folder.clone(),
+            runtime.lucene_version.clone().unwrap_or_default(),
+            reads(&runtime.index_majors),
+            state_badge(tr, runtime.state).0,
+            where_from(tr, runtime).0,
+        ]
+    };
+    let mut rows = WholeRows::new(runtimes, by_text(texts));
     Table::new("about-runtimes", &columns)
         .height(Height::Auto)
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(runtimes),
+            &mut rows,
+            &mut (),
             |ui, runtime, column, _| match column {
                 0 => {
-                    theme::label(ui, &runtime.folder, 13.0, c().fg, true);
+                    theme::role(ui, Role::Strong, &runtime.folder);
                 }
                 1 => {
                     let lucene = runtime.lucene_version.as_deref().unwrap_or("—");
-                    theme::label(ui, lucene, 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, lucene);
                 }
                 2 => {
-                    theme::label(ui, reads(&runtime.index_majors), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, reads(&runtime.index_majors));
                 }
                 3 => {
                     let (label, tone) = state_badge(tr, runtime.state);
@@ -368,58 +357,44 @@ fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
                     theme::truncated(ui, text, 12.0, color, false);
                 }
             },
-            |runtime| {
-                vec![
-                    runtime.folder.clone(),
-                    runtime.lucene_version.clone().unwrap_or_default(),
-                    reads(&runtime.index_majors),
-                    state_badge(tr, runtime.state).0,
-                    where_from(tr, runtime).0,
-                ]
-            },
+            texts,
         );
 }
 
 /// The licence, leia's NOTICE and leia-gui's crates, each line in Hack, scrolling.
 fn notices(ui: &mut Ui, tr: &Tr) {
-    theme::paragraph(
+    theme::role_wrap(
         ui,
+        Role::Label,
         tr.t_args("common-about-licensed", &[Arg::text("url", LICENCE_URL)]),
-        13.0,
-        c().muted_fg,
     );
     let lines: Vec<&str> = notice_lines().collect();
-    egui::Frame::new()
-        .fill(c().bg)
-        .stroke(egui::Stroke::new(1.0, c().border))
-        .corner_radius(8)
-        .inner_margin(egui::Margin::symmetric(12, 10))
-        .show(ui, |ui| {
-            // Before show_rows, which counts the rows with the spacing it finds here.
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ScrollArea::both()
-                .id_salt("about-notices")
-                .max_height(ui.available_height())
-                .auto_shrink([false, false])
-                .show_rows(ui, NOTICE_LINE, lines.len(), |ui, range| {
-                    for line in &lines[range] {
-                        let size = egui::vec2(ui.available_width(), NOTICE_LINE);
-                        let left = egui::Layout::left_to_right(egui::Align::Center);
-                        ui.allocate_ui_with_layout(size, left, |ui| {
-                            ui.set_min_size(size);
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(*line)
-                                        .monospace()
-                                        .size(12.0)
-                                        .color(c().fg),
-                                )
-                                .extend(),
-                            );
-                        });
-                    }
-                });
-        });
+    theme::inset(ui, |ui| {
+        // Before show_rows, which counts the rows with the spacing it finds here.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ScrollArea::both()
+            .id_salt("about-notices")
+            .max_height(ui.available_height())
+            .auto_shrink([false, false])
+            .show_rows(ui, NOTICE_LINE, lines.len(), |ui, range| {
+                for line in &lines[range] {
+                    let size = egui::vec2(ui.available_width(), NOTICE_LINE);
+                    let left = egui::Layout::left_to_right(egui::Align::Center);
+                    ui.allocate_ui_with_layout(size, left, |ui| {
+                        ui.set_min_size(size);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(*line)
+                                    .monospace()
+                                    .size(12.0)
+                                    .color(c().fg),
+                            )
+                            .extend(),
+                        );
+                    });
+                }
+            });
+    });
 }
 
 /// leia's NOTICE, then leia-gui's crates and fonts.
