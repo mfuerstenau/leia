@@ -32,6 +32,7 @@ use leia_widgets::{
     },
     theme::{self, Tone, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pattern {
@@ -681,8 +682,7 @@ impl PatternsScreen {
             "A long report as a window of lines around an anchor, scrolled by the screen.",
         );
         let half = (ui.available_width() - 24.0) / 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(half);
                 ui.spacing_mut().item_spacing.y = 10.0;
@@ -729,8 +729,7 @@ impl PatternsScreen {
         let width = ui.available_width();
         let left = (width - 24.0) * 0.594;
         let right = width - 24.0 - left;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(left);
                 ui.spacing_mut().item_spacing.y = 10.0;
@@ -754,7 +753,7 @@ impl PatternsScreen {
                 ui.set_width(right);
                 ui.spacing_mut().item_spacing.y = 10.0;
                 theme::row(ui, 34.0, |ui| {
-                    theme::label(ui, "Scrolled above the slice", 13.0, c().fg, true)
+                    theme::role(ui, Role::Strong, "Scrolled above the slice")
                 });
                 let answer = Table::new("terms/past", &TERM_COLUMNS)
                     .height(Height::Fixed(520.0))
@@ -773,8 +772,7 @@ impl PatternsScreen {
     }
 
     fn seek_line(&mut self, ui: &mut Ui, width: f32) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::hbox(ui, layout::GAP_S, |ui| {
             let select_width = 112.0;
             let response = TextField::new("seek", &mut self.seek)
                 .hint("Seek a term…")
@@ -911,8 +909,7 @@ impl PatternsScreen {
             |ui| {
                 ui.spacing_mut().item_spacing.y = 10.0;
                 let width = ui.available_width();
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     TextField::new("split-seek", seek)
                         .hint("Seek a term…")
                         .lead(icons::SEARCH)
@@ -943,19 +940,16 @@ impl PatternsScreen {
             |ui| {
                 ui.spacing_mut().item_spacing.y = 12.0;
                 theme::row(ui, 40.0, |ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::label(ui, &selected.term, 16.0, c().fg, true);
-                        theme::label(
+                    layout::vbox(ui, 2.0, |ui| {
+                        theme::role(ui, Role::PaneTitle, &selected.term);
+                        theme::role(
                             ui,
+                            Role::Secondary,
                             format!(
                                 "body · {} documents · {} occurrences",
                                 num(tr, selected.docs as usize),
                                 num(tr, selected.freq as usize)
                             ),
-                            12.0,
-                            c().muted_fg,
-                            false,
                         );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1066,7 +1060,7 @@ impl PatternsScreen {
             "At the field it belongs to (INVALID_QUERY)",
             |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                theme::label(ui, "Query", 13.0, c().fg, true);
+                theme::role(ui, Role::Strong, "Query");
                 let refused = self.query == "title:(foo";
                 TextField::new("query", &mut self.query)
                     .lead(icons::SEARCH)
@@ -1136,8 +1130,7 @@ impl PatternsScreen {
             "A list with nothing in it, a list on its way, and a place that can't be entered yet.",
         );
         let half = (ui.available_width() - 24.0) / 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
+        layout::hbox_top(ui, layout::GAP_XL, |ui| {
             state_card(ui, half, "Empty", true, |ui| {
                 ui.add_space(64.0);
                 states::empty_state(
@@ -1189,8 +1182,7 @@ impl PatternsScreen {
             ),
         ];
         for pair in reasons.chunks(2) {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 24.0;
+            layout::hbox_top(ui, layout::GAP_XL, |ui| {
                 for (glyph, title, body, actions) in pair {
                     ui.vertical(|ui| {
                         ui.set_width(half);
@@ -1220,8 +1212,7 @@ impl PatternsScreen {
     // --- A popup form ----------------------------------------------------------------------------
     fn popover_page(&mut self, ui: &mut Ui) {
         theme::page_header(ui, "Search", "demo · body");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox(ui, layout::GAP_M, |ui| {
             if let Some(mode) = theme::segmented(ui, &MODES, self.mode) {
                 self.mode = mode;
             }
@@ -1258,7 +1249,7 @@ impl PatternsScreen {
                 });
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                theme::label(ui, "412 hits", 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, "412 hits");
             });
         });
         Table::new("hits", &HIT_COLUMNS)
@@ -1292,16 +1283,9 @@ fn parser_rows(ui: &mut Ui, draft: &mut Parser) {
         TextField::new("slop", &mut draft.slop).width(80.0).show(ui);
     });
     theme::row(ui, 36.0, |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            theme::label(ui, "Leading wildcard", 13.0, c().fg, false);
-            theme::label(
-                ui,
-                "*ing reads every term of the field.",
-                12.0,
-                c().muted_fg,
-                false,
-            );
+        layout::vbox(ui, 2.0, |ui| {
+            theme::role(ui, Role::Body, "Leading wildcard");
+            theme::role(ui, Role::Secondary, "*ing reads every term of the field.");
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if theme::switch(ui, draft.wildcard).clicked() {
@@ -1346,8 +1330,8 @@ fn term_color(state: RowState, normal: egui::Color32) -> egui::Color32 {
 fn term_cell(ui: &mut Ui, term: &Term, column: usize, state: RowState) {
     let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(tr, term.row), 12.0, c().faint_fg, false),
-        1 => theme::label(ui, &term.term, 13.0, c().fg, false),
+        0 => theme::role(ui, Role::Faint, num(tr, term.row)),
+        1 => theme::role(ui, Role::Body, &term.term),
         2 => theme::label(
             ui,
             num(tr, term.docs as usize),
@@ -1442,7 +1426,7 @@ fn posting_cell(ui: &mut Ui, posting: &Posting, column: usize, state: RowState) 
     let tr = &crate::words::tr(ui.ctx());
     match column {
         0 => {
-            theme::label(ui, num(tr, posting.doc), 13.0, c().fg, false);
+            theme::role(ui, Role::Body, num(tr, posting.doc));
             if posting.doc == 58 {
                 theme::badge(ui, "deleted", Tone::Warning);
             }
@@ -1528,7 +1512,7 @@ fn field_cell(ui: &mut Ui, field: &OverviewField, column: usize, _: RowState) {
             terms => {
                 // Right to left: the spinner at the edge.
                 theme::spinner(ui, 13.0);
-                theme::label(ui, terms, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, terms);
             }
         },
     }
@@ -1583,7 +1567,7 @@ const HIT_COLUMNS: [Column<'static>; 4] = [
 fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
     let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(tr, hit.doc), 13.0, c().fg, false),
+        0 => theme::role(ui, Role::Body, num(tr, hit.doc)),
         1 => theme::label(ui, format!("{:.2}", hit.score), 13.0, c().muted_fg, false),
         3 => theme::label(ui, hit.title, 13.0, c().muted_fg, false),
         _ => return,
@@ -1598,8 +1582,7 @@ fn caption(ui: &mut Ui, text: &str) {
 }
 
 fn section(ui: &mut Ui, title: &str, description: &str, add: impl FnOnce(&mut Ui)) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 12.0;
+    layout::vbox(ui, layout::GAP_M, |ui| {
         theme::section_title(ui, title, description);
         add(ui);
     });

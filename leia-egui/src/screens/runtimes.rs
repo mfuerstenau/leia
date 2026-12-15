@@ -25,6 +25,7 @@ use crate::{
     widgets::jobs::{self, Job},
     words,
 };
+use leia_widgets::layout;
 use leia_widgets::{
     alert::{Kind, alert},
     dialog::Dialog,
@@ -243,8 +244,7 @@ impl RuntimesScreen {
             .filter(|(_, r)| r.kind == RuntimesRowKind::Unused)
             .collect();
         if !unused.is_empty() {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 12.0;
+            layout::vbox(ui, layout::GAP_M, |ui| {
                 theme::section_title(
                     ui,
                     &tr.t("gui-runtimes-unused"),
@@ -261,8 +261,7 @@ impl RuntimesScreen {
         theme::rule(ui);
         let compact = theme::compact(ui);
         let mirror_title = |ui: &mut Ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
+            layout::vbox(ui, 2.0, |ui| {
                 theme::label(ui, tr.t("gui-runtimes-mirror"), 13.0, theme::c().fg, true);
                 theme::label(
                     ui,
@@ -274,8 +273,7 @@ impl RuntimesScreen {
             });
         };
         if compact {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+            layout::vbox(ui, layout::GAP_S, |ui| {
                 mirror_title(ui);
                 self.mirror_select(ui, client, view);
             });
@@ -475,11 +473,9 @@ impl RuntimesScreen {
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
+                layout::hbox(ui, layout::GAP_M, |ui| {
                     let check = theme::checkbox(ui, row.checked);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
+                    layout::vbox(ui, 2.0, |ui| {
                         theme::label(ui, &unused.label, 13.0, theme::c().fg, true);
                         theme::label(
                             ui,
@@ -494,7 +490,6 @@ impl RuntimesScreen {
                     });
                     check.clicked()
                 })
-                .inner
             })
             .inner;
         if clicked {
@@ -564,8 +559,7 @@ impl RuntimesScreen {
             jobs::job_row(ui, &job, &[]);
             theme::rule(ui);
             for runtime in &progress.runtimes {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 10.0;
+                layout::vbox(ui, 10.0, |ui| {
                     theme::label(ui, &runtime.folder, 12.0, theme::c().muted_fg, true);
                     if let Some(failure) = &runtime.failure {
                         theme::paragraph(ui, words::text(tr, failure), 12.0, theme::c().red);
@@ -634,8 +628,7 @@ impl RuntimesScreen {
             .width(432.0)
             .actions(&actions, 1, 2)
             .show(ui.ctx(), |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     for (i, option) in retry.mirrors.iter().enumerate() {
                         if mirror_option(ui, i == choice, option) {
                             chosen = Some(i);
@@ -669,8 +662,7 @@ impl RuntimesScreen {
         theme::card(ui, |ui| {
             theme::label(ui, tr.t("gui-action-done"), 14.0, theme::c().fg, true);
             if let Some(outcome) = &view.outcome {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     for runtime in &outcome.runtimes {
                         ui.horizontal(|ui| {
                             let tone = match runtime.result {
@@ -728,8 +720,7 @@ impl RuntimesScreen {
             }
             if !view.load_lines.is_empty() {
                 theme::rule(ui);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
+                layout::vbox(ui, layout::GAP_XS, |ui| {
                     for line in &view.load_lines {
                         let color = match line.tone {
                             RuntimesLineTone::Plain => theme::c().muted_fg,
@@ -780,11 +771,9 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            layout::hbox(ui, layout::GAP_M, |ui| {
                 let radio = theme::radio(ui, on);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
+                layout::vbox(ui, 2.0, |ui| {
                     theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
                     match &option.failure {
                         Some(failure) => {
@@ -801,7 +790,6 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
                 });
                 radio.clicked()
             })
-            .inner
         });
     response.inner || response.response.interact(egui::Sense::CLICK).clicked()
 }

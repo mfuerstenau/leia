@@ -35,6 +35,7 @@ use leia_widgets::{
     recent::{self, Picked},
     theme::{self, Tone, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// How many of ssh's last lines the form shows while it connects.
 const SSH_LINES: usize = 6;
@@ -127,8 +128,7 @@ pub fn form_view(
     let tr = &crate::words::tr(ui.ctx());
     let mut out = FormOut::default();
     let connecting = matches!(status, Status::Connecting { .. });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 16.0;
+    layout::vbox(ui, layout::GAP_L, |ui| {
         ui.add_enabled_ui(!connecting, |ui| {
             ui.spacing_mut().item_spacing.y = 16.0;
             let (submitted, asked) = fields(ui, tr, form, recents);
@@ -137,7 +137,7 @@ pub fn form_view(
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let clicked = theme::checkbox(ui, form.verbose).clicked();
-                    let label = theme::label(ui, tr.t("gui-remote-verbose"), 13.0, c().fg, false);
+                    let label = theme::role(ui, Role::Body, tr.t("gui-remote-verbose"));
                     clicked || label.clicked()
                 })
                 .inner;
@@ -211,11 +211,9 @@ fn fields(
 ) -> (bool, Option<crate::remote::Ask>) {
     let mut submitted = false;
     let mut asked = None;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-destination"), 13.0, c().fg, true);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-destination"));
+        layout::hbox(ui, layout::GAP_S, |ui| {
             let recent_width = if recents.is_empty() {
                 0.0
             } else {
@@ -262,9 +260,8 @@ fn fields(
             _ => theme::paragraph(ui, tr.t("gui-remote-destination-help"), 12.0, c().muted_fg),
         }
     });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-key"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-key"));
         let hint = tr.t("gui-remote-key-hint");
         let title = tr.t("gui-remote-key-browse");
         let here = tr.t("gui-browser-on-this-computer");
@@ -291,9 +288,8 @@ fn fields(
             _ => theme::paragraph(ui, tr.t("gui-remote-key-help"), 12.0, c().muted_fg),
         }
     });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        theme::label(ui, tr.t("gui-remote-command"), 13.0, c().fg, true);
+    layout::vbox(ui, layout::GAP_S, |ui| {
+        theme::role(ui, Role::Strong, tr.t("gui-remote-command"));
         let hint = tr.t("gui-remote-command-hint");
         let response = TextField::new("remote-command", &mut form.command)
             .hint(&hint)
@@ -336,13 +332,13 @@ fn connecting_view(
     log: &mut bool,
 ) -> bool {
     let mut cancel = false;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
+    layout::vbox(ui, 10.0, |ui| {
         theme::row(ui, 32.0, |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             theme::spinner(ui, 14.0);
-            theme::label(
+            theme::role(
                 ui,
+                Role::Strong,
                 tr.t_args(
                     "gui-remote-connecting",
                     &[
@@ -350,9 +346,6 @@ fn connecting_view(
                         Arg::number("seconds", i64::try_from(seconds).unwrap_or(i64::MAX)),
                     ],
                 ),
-                13.0,
-                c().fg,
-                true,
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -446,10 +439,8 @@ pub fn page(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote]) -> Optio
     let mut nav = None;
     if let Some(current) = remote.current.clone() {
         theme::card(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+            layout::vbox(ui, 6.0, |ui| {
+                layout::hbox(ui, layout::GAP_S, |ui| {
                     theme::icon(ui, icons::SERVER, 16.0, c().blue);
                     theme::label(
                         ui,
@@ -605,7 +596,7 @@ pub fn badge(ui: &mut Ui, remote: &Remote, brief: bool) -> Option<BadgeOut> {
                 })
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::truncated(ui, &current.target.destination, 13.0, c().fg, true);
+                    theme::role_cut(ui, Role::Strong, &current.target.destination);
                     theme::paragraph(
                         ui,
                         tr.t_args(
@@ -759,11 +750,9 @@ pub fn prompt_dialog(
             // No action takes the focus: the field does.
             .actions(&actions, 0, usize::MAX)
             .show(ctx, |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     ssh_text(ui, &prompt.text);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                    layout::hbox(ui, layout::GAP_S, |ui| {
                         let toggle = if secret { 0.0 } else { 44.0 };
                         let field = TextField::new(("askpass-field", prompt.id), &mut input.text)
                             .lead(icons::KEY_ROUND)
@@ -841,12 +830,10 @@ fn notice(ctx: &egui::Context, text: &str) {
                 .shadow(ctx.global_style().visuals.window_shadow)
                 .show(ui, |ui| {
                     ui.set_max_width(420.0);
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
+                    layout::hbox_top(ui, 10.0, |ui| {
                         theme::spinner(ui, 14.0);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            theme::label(ui, tr.t("gui-askpass-notice-title"), 13.0, c().fg, true);
+                        layout::vbox(ui, layout::GAP_XS, |ui| {
+                            theme::role(ui, Role::Strong, tr.t("gui-askpass-notice-title"));
                             theme::paragraph(ui, text, 12.0, c().muted_fg);
                         });
                     });

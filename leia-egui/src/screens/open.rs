@@ -22,6 +22,7 @@ use crate::{
     widgets::path::{PathField, PathLook},
     words,
 };
+use leia_widgets::layout;
 use leia_widgets::{
     alert::{Kind, alert},
     button::Size,
@@ -191,8 +192,7 @@ impl OpenScreen {
         theme::page_header(ui, &tr.t("gui-open-title"), &tr.t("gui-open-subtitle"));
         theme::gap(ui, 8.0);
         if let Some(closed) = &self.closed {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+            layout::hbox(ui, 10.0, |ui| {
                 theme::badge(ui, &tr.t("gui-open-closed-badge"), Tone::Neutral);
                 let path = if closed.is_empty() {
                     tr.t("gui-open-the-index")
@@ -240,8 +240,7 @@ impl OpenScreen {
             self.call_options(client, None, Some(flip(view.mode)));
         }
         theme::card(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+            layout::vbox(ui, layout::GAP_S, |ui| {
                 theme::label(ui, tr.t("common-path"), 13.0, theme::c().fg, true);
                 self.path_row(ui, client, &view, host);
                 if let Some(error) = &view.error {
@@ -250,8 +249,7 @@ impl OpenScreen {
             });
             theme::rule(ui);
             let mut options = |ui: &mut Ui, column: usize| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                layout::vbox(ui, layout::GAP_S, |ui| {
                     if column == 0 {
                         self.directory_option(ui, client, &view);
                     } else {
@@ -260,8 +258,7 @@ impl OpenScreen {
                 });
             };
             if theme::compact(ui) {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 20.0;
+                layout::vbox(ui, 20.0, |ui| {
                     options(ui, 0);
                     options(ui, 1);
                 });
@@ -323,8 +320,7 @@ impl OpenScreen {
     fn reader_option(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
         let tr = &crate::words::tr(ui.ctx());
         theme::label(ui, tr.t("gui-open-reader"), 13.0, theme::c().fg, true);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+        layout::hbox(ui, 10.0, |ui| {
             let switch = theme::switch(ui, view.mode == OpenMode::Reader);
             leia_widgets::keys::cap(&switch, "N");
             let caption = theme::label(
@@ -551,8 +547,7 @@ impl OpenScreen {
                     theme::c().amber,
                 );
             }
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+            layout::vbox(ui, layout::GAP_S, |ui| {
                 theme::label(
                     ui,
                     tr.t("gui-open-works-on-it"),
