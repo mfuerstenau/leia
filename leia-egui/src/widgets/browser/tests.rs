@@ -65,11 +65,8 @@ fn it_opens_at_the_path_typed_and_lists_what_it_picks() {
         Browser::new("test").open(&calls, browse, "");
         calls.params(0)
     };
-    assert!(
-        folder(Browse::Folder { create: true })
-            .get("files")
-            .is_none()
-    );
+    // A folder to choose lists its files too, which show what is in it (issue #4).
+    assert_eq!(folder(Browse::Folder { create: true })["files"], "ALL");
     let jars = Browse::Open {
         files: PathFileKind::Jar,
         folders: true,
@@ -142,6 +139,40 @@ fn a_folder_is_the_one_selected_or_the_one_shown() {
     assert_eq!(browser.choice().as_deref(), Some("/data"));
     browser.select(row(&browser, "b"));
     assert_eq!(browser.choice().as_deref(), Some("/data/b"));
+}
+
+#[test]
+fn a_folder_to_choose_shows_its_files_but_never_chooses_one() {
+    let (mut browser, calls) = opened(
+        Browse::Folder { create: false },
+        "/data/demo",
+        listing("/data/demo", &["sub/", "_0.cfs", "segments_2"]),
+    );
+    assert_eq!(
+        browser.enter(&calls, row(&browser, "segments_2")),
+        None,
+        "a file only shows"
+    );
+    assert_eq!(calls.names(), ["listDirectory"], "nor is it listed");
+    // A file selected leaves the folder shown to choose.
+    assert_eq!(browser.choice().as_deref(), Some("/data/demo"));
+}
+
+#[test]
+fn an_index_folder_says_choose_folder_opens_it() {
+    let open = Browse::Folder { create: false };
+    let (browser, _) = opened(open, "/d", listing("/d", &["_0.cfs", "segments_a1"]));
+    assert!(browser.shows_index());
+    let (browser, _) = opened(open, "/d", listing("/d", &["segments"]));
+    assert!(browser.shows_index(), "Lucene 2's commit");
+    let (browser, _) = opened(open, "/d", listing("/d", &["segments.gen", "x/"]));
+    assert!(!browser.shows_index());
+    let (browser, _) = opened(open, "/d", listing("/d", &["segments_/"]));
+    assert!(!browser.shows_index(), "a folder is no commit");
+    // A copy's folder is written into, not opened.
+    let copy = Browse::Folder { create: true };
+    let (browser, _) = opened(copy, "/d", listing("/d", &["segments_1"]));
+    assert!(!browser.shows_index());
 }
 
 #[test]
@@ -328,6 +359,11 @@ fn paths_are_joined_with_their_own_separator() {
     assert_eq!(last_component("C:\\data"), Some("data"));
     assert_eq!(last_component("/"), None);
     assert_eq!(last_component("C:\\"), None);
+    // A UNC share's root is a root; a folder in it is a name.
+    assert_eq!(last_component("\\\\srv\\share\\"), None);
+    assert_eq!(last_component("\\\\srv\\share"), None);
+    assert_eq!(last_component("\\\\srv\\share\\idx"), Some("idx"));
+    assert_eq!(join("\\\\srv\\share\\", "idx"), "\\\\srv\\share\\idx");
 }
 
 #[test]
@@ -356,6 +392,16 @@ fn the_crumbs_lead_from_the_home_or_the_root() {
             ("/".into(), "/".into()),
             ("srv".into(), "/srv".into()),
             ("data".into(), "/srv/data".into()),
+        ]
+    );
+    // A UNC share is a root of its own, as leia lists it with the drives.
+    let unc = ["C:\\".to_owned(), "\\\\srv\\share\\".to_owned()];
+    assert_eq!(
+        crumbs("\\\\srv\\share\\a\\b", &unc, None),
+        [
+            ("\\\\srv\\share\\".into(), "\\\\srv\\share\\".into()),
+            ("a".into(), "\\\\srv\\share\\a".into()),
+            ("b".into(), "\\\\srv\\share\\a\\b".into()),
         ]
     );
     let drives = ["C:\\".to_owned(), "D:\\".to_owned()];
@@ -409,6 +455,18 @@ fn it_draws_each_state_without_a_fault() {
     frame(&mut browser);
     browser.list(&calls, "/gone");
     calls.fail(calls.names().len() - 1, "leia ended");
+    frame(&mut browser);
+    assert!(browser.is_open());
+    // A folder to open: an index's, with its files faded and the note, then an empty one.
+    browser.open(&calls, Browse::Folder { create: false }, "/idx");
+    calls.answer(
+        calls.names().len() - 1,
+        listing("/idx", &["_0.cfs", "segments_1"]),
+    );
+    frame(&mut browser);
+    assert!(browser.shows_index());
+    browser.list(&calls, "/empty");
+    calls.answer(calls.names().len() - 1, listing("/empty", &[]));
     frame(&mut browser);
     assert!(browser.is_open());
 }

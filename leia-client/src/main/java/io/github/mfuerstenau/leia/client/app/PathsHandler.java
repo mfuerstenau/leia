@@ -56,6 +56,21 @@ final class PathsHandler {
 
     /** The folder that {@code params}' path leads to, listed; {@code ~} standing for {@code home}. */
     static ListDirectoryResult list(ListDirectoryParams params, @Nullable Path home) {
+        DirectoryListing.Unreachable unreachable = DirectoryListing.unreachable(params.path(), home);
+        if (unreachable != null) {
+            Message error = unreachable.invalid() == null
+                    ? Messages.of("client-paths-no-folder", Arg.text("path", unreachable.path()))
+                    : Messages.of("client-path-invalid", Arg.text("reason", unreachable.invalid()));
+            return new ListDirectoryResult(
+                    unreachable.path(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    false,
+                    DirectoryListing.roots(),
+                    Optional.ofNullable(home).map(Path::toString),
+                    Optional.of(error));
+        }
         DirectoryListing.Resolved resolved = DirectoryListing.resolve(params.path(), home);
         Path dir = resolved.dir();
         List<DirectoryEntry> entries = List.of();
@@ -76,7 +91,7 @@ final class PathsHandler {
                 Optional.ofNullable(dir.getParent()).map(Path::toString),
                 entries,
                 truncated,
-                DirectoryListing.roots(),
+                DirectoryListing.roots(dir),
                 Optional.ofNullable(home).map(Path::toString),
                 error);
     }

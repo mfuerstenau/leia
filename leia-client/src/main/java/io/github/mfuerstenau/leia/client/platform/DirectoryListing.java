@@ -30,6 +30,16 @@ public final class DirectoryListing {
     public record Resolved(Path dir, @Nullable String name) {}
 
     /**
+     * A typed path that leads nowhere to list: no path at all, such as a UNC host without its share
+     * ({@code \\server}), or one whose root isn't there, such as a share that can't be reached or a
+     * drive that isn't in.
+     *
+     * @param path the path as typed, or its root when that isn't there
+     * @param invalid why it is no path, as Java says; {@code null} when its root isn't there
+     */
+    public record Unreachable(String path, @Nullable String invalid) {}
+
+    /**
      * An entry of a folder.
      *
      * @param name its name
@@ -92,6 +102,33 @@ public final class DirectoryListing {
     }
 
     /**
+     * Why {@code typed} leads nowhere to list, or {@code null} when {@link #resolve} finds a folder for
+     * it: a path that isn't one, or one below a root that isn't there. Any other path missing lists
+     * the folder above it, or the home, as {@link #resolve} says.
+     */
+    public static @Nullable Unreachable unreachable(String typed, @Nullable Path home) {
+        return unreachable(typed, home, Files::isDirectory);
+    }
+
+    static @Nullable Unreachable unreachable(String typed, @Nullable Path home, Predicate<Path> isDirectory) {
+        String trimmed = typed.strip();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        Path path;
+        try {
+            path = Path.of(PathCompletion.expandHome(trimmed, home)).toAbsolutePath();
+        } catch (InvalidPathException e) {
+            return new Unreachable(trimmed, e.getMessage());
+        }
+        Path root = path.getRoot();
+        if (root != null && !isDirectory.test(root)) {
+            return new Unreachable(root.toString(), null);
+        }
+        return null;
+    }
+
+    /**
      * The folders of {@code dir}, and the files whose name {@code file} accepts, in order; the hidden
      * ones only with {@code hidden}; at most {@code limit}.
      */
@@ -116,6 +153,24 @@ public final class DirectoryListing {
                         FileSystems.getDefault().getRootDirectories().spliterator(), false)
                 .map(Path::toString)
                 .toList();
+    }
+
+    /**
+     * The roots of the file system with {@code dir}'s own, where it isn't one of them: a UNC share
+     * ({@code \\server\share\}), which Java lists no roots of.
+     */
+    public static List<String> roots(Path dir) {
+        Path root = dir.getRoot();
+        return withRoot(roots(), root == null ? null : root.toString());
+    }
+
+    static List<String> withRoot(List<String> roots, @Nullable String root) {
+        if (root == null || roots.contains(root)) {
+            return roots;
+        }
+        List<String> all = new ArrayList<>(roots);
+        all.add(root);
+        return List.copyOf(all);
     }
 
     /** A folder, or a file that {@code file} accepts; links followed, a broken one left out. */

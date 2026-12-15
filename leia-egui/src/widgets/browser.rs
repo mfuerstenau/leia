@@ -76,13 +76,19 @@ pub enum Browse {
 }
 
 impl Browse {
-    /// The files listed besides the folders.
+    /// The files listed besides the folders: a folder's every file, which shows what is in it,
+    /// such as an index's, but isn't chosen.
     fn files(self) -> Option<PathFileKind> {
         match self {
-            Browse::Folder { .. } => None,
+            Browse::Folder { .. } => Some(PathFileKind::All),
             Browse::Open { files, .. } => Some(files),
             Browse::Save => Some(PathFileKind::All),
         }
+    }
+
+    /// Whether a file is chosen, not only shown.
+    fn chooses_files(self) -> bool {
+        !matches!(self, Browse::Folder { .. })
     }
 
     /// Whether New folder is offered.
@@ -269,7 +275,8 @@ impl Browser {
         }
     }
 
-    /// Opens the folder of the row `row`, or chooses its file: answers the path chosen.
+    /// Opens the folder of the row `row`, or chooses its file: answers the path chosen. A file
+    /// that only shows, as where a folder is chosen, is neither.
     fn enter(&mut self, client: &impl Call, row: usize) -> Option<String> {
         self.select(row);
         let listing = self.listing.as_ref()?;
@@ -278,9 +285,20 @@ impl Browser {
             let path = join(&listing.path, &entry.name);
             self.list(client, &path);
             None
-        } else {
+        } else if self.browse.chooses_files() {
             self.choice()
+        } else {
+            None
         }
+    }
+
+    /// Whether the folder shown is an index's, which a folder to open takes as it is.
+    fn shows_index(&self) -> bool {
+        self.browse == (Browse::Folder { create: false })
+            && self
+                .listing
+                .as_ref()
+                .is_some_and(|l| l.error.is_none() && is_index(&l.entries))
     }
 
     /// Lists the folder above, with the one left selected.
@@ -658,13 +676,15 @@ impl Browser {
         }
         if listing.entries.is_empty() {
             ui.add_space(height / 4.0);
-            empty_state(
-                ui,
-                icons::INBOX,
-                &tr.t("gui-browser-empty-title"),
-                &tr.t("gui-browser-empty-body"),
-                &[],
-            );
+            let (title, body) = if self.browse.chooses_files() {
+                ("gui-browser-empty-title", "gui-browser-empty-body")
+            } else {
+                (
+                    "gui-browser-empty-folder-title",
+                    "gui-browser-empty-folder-body",
+                )
+            };
+            empty_state(ui, icons::INBOX, &tr.t(title), &tr.t(body), &[]);
             return None;
         }
         let (name, size, modified) = (
@@ -679,6 +699,7 @@ impl Browser {
             Column::right(&size, Width::Fixed(96.0)).sortable(),
         ];
         let rows: Vec<&DirectoryEntry> = self.order.iter().map(|&i| &listing.entries[i]).collect();
+        let chooses_files = self.browse.chooses_files();
         let window = Window {
             list: self.serial,
             selected: self.selected,
@@ -692,7 +713,7 @@ impl Browser {
         let response = table.show_copyable(
             ui,
             &window,
-            |ui, entry, column, _| cell(ui, tr, entry, column),
+            |ui, entry, column, _| cell(ui, tr, entry, column, chooses_files),
             |entry| {
                 vec![
                     String::new(),
@@ -789,7 +810,12 @@ impl Browser {
             Browse::Open { .. } => "gui-browser-choose",
             Browse::Save => "gui-browser-save",
         });
+        let index = self.shows_index();
         theme::row(ui, 36.0, |ui| {
+            if index {
+                theme::icon(ui, icons::DATABASE, 14.0, c().muted_fg);
+                theme::label(ui, tr.t("gui-browser-index"), 12.0, c().muted_fg, false);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
                 let go = ui
@@ -813,9 +839,10 @@ impl Browser {
     }
 }
 
-/// A cell of an entry's row.
-fn cell(ui: &mut Ui, tr: &Tr, entry: &DirectoryEntry, column: usize) {
-    let faded = if entry.hidden {
+/// A cell of an entry's row; a file that is not chosen, only shown, is faded.
+fn cell(ui: &mut Ui, tr: &Tr, entry: &DirectoryEntry, column: usize, chooses_files: bool) {
+    let shown_only = !entry.directory && !chooses_files;
+    let faded = if entry.hidden || shown_only {
         c().faint_fg
     } else {
         c().muted_fg
@@ -830,7 +857,11 @@ fn cell(ui: &mut Ui, tr: &Tr, entry: &DirectoryEntry, column: usize) {
             theme::icon(ui, glyph, 14.0, faded);
         }
         1 => {
-            let color = if entry.hidden { c().muted_fg } else { c().fg };
+            let color = if entry.hidden || shown_only {
+                c().muted_fg
+            } else {
+                c().fg
+            };
             let shown = theme::truncated(ui, &entry.name, 13.0, color, false);
             if entry.directory {
                 shown.on_hover_text(tr.t_args(
@@ -967,6 +998,17 @@ fn separator(path: &str) -> char {
     }
 }
 
+/// Whether `entries` are an index's: a commit's `segments_N`, or Lucene 2's `segments`.
+fn is_index(entries: &[DirectoryEntry]) -> bool {
+    entries.iter().any(|e| {
+        !e.directory
+            && (e.name == "segments" // not words: a file name
+                || e.name.strip_prefix("segments_").is_some_and(|generation| { // not words: a file name
+                    !generation.is_empty() && generation.chars().all(|c| c.is_ascii_alphanumeric())
+                }))
+    })
+}
+
 /// `name` in the folder `dir`.
 fn join(dir: &str, name: &str) -> String {
     if dir.ends_with(['/', '\\']) {
@@ -976,9 +1018,15 @@ fn join(dir: &str, name: &str) -> String {
     }
 }
 
-/// A path's last component, none for a root.
+/// A path's last component, none for a root: `/`, a drive's or a UNC share's (`\\\\srv\\share\\`).
 fn last_component(path: &str) -> Option<&str> {
-    path.trim_end_matches(['/', '\\'])
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    if let Some(unc) = trimmed.strip_prefix("\\\\")
+        && unc.split(['/', '\\']).filter(|p| !p.is_empty()).count() <= 2
+    {
+        return None;
+    }
+    trimmed
         .rsplit(['/', '\\'])
         .next()
         .filter(|name| !name.is_empty() && !name.ends_with(':'))

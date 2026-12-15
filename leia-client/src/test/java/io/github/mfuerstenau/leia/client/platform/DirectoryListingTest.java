@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mfuerstenau.leia.client.platform.DirectoryListing.Entry;
 import io.github.mfuerstenau.leia.client.platform.DirectoryListing.Listing;
 import io.github.mfuerstenau.leia.client.platform.DirectoryListing.Resolved;
+import io.github.mfuerstenau.leia.client.platform.DirectoryListing.Unreachable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -140,5 +142,39 @@ class DirectoryListingTest {
     @Test
     void theRootsAreThere() {
         assertThat(DirectoryListing.roots()).isNotEmpty();
+        assertThat(DirectoryListing.roots(dir)).isEqualTo(DirectoryListing.roots());
+    }
+
+    @Test
+    void aRootThatIsNoneOfTheFileSystemsJoinsThem() {
+        List<String> drives = List.of("C:\\", "D:\\");
+        assertThat(DirectoryListing.withRoot(drives, "\\\\srv\\share\\"))
+                .containsExactly("C:\\", "D:\\", "\\\\srv\\share\\");
+        assertThat(DirectoryListing.withRoot(drives, "D:\\")).isSameAs(drives);
+        assertThat(DirectoryListing.withRoot(drives, null)).isSameAs(drives);
+    }
+
+    @Test
+    void aPathThatIsNoneIsUnreachableWithJavasReason() {
+        Unreachable unreachable = DirectoryListing.unreachable("a\0b", dir);
+        assertThat(unreachable).isNotNull();
+        assertThat(unreachable.path()).isEqualTo("a\0b");
+        assertThat(unreachable.invalid()).isNotBlank();
+    }
+
+    @Test
+    void aPathBelowARootThatIsNotThereIsUnreachable() {
+        Path typed = dir.resolve("gone/away");
+        Path root = typed.getRoot();
+        Unreachable unreachable = DirectoryListing.unreachable(typed.toString(), dir, path -> !path.equals(root));
+        assertThat(unreachable).isEqualTo(new Unreachable(root.toString(), null));
+    }
+
+    @Test
+    void aPathMissingBelowARootThatIsThereIsListedAsBefore() {
+        assertThat(DirectoryListing.unreachable(dir.resolve("gone/away").toString(), dir))
+                .isNull();
+        assertThat(DirectoryListing.unreachable("  ", dir)).isNull();
+        assertThat(DirectoryListing.unreachable("~/x", dir)).isNull();
     }
 }

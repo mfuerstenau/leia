@@ -1174,6 +1174,30 @@ mod interaction {
         assert_eq!((answer.activate, answer.double), (Some(5), true));
     }
 
+    /// A double click at the desktop's pace, 0.4 s between the clicks: two clicks at egui's
+    /// default of 0.3 s, a double click once leia takes the desktop's time (issue #4).
+    #[test]
+    fn a_slow_double_click_activates_its_row_at_the_desktops_pace() {
+        let rows = rows(101);
+        let window = window(&rows, 1000, 0);
+        let slow = |h: &mut Harness| {
+            h.frame(vec![], &window);
+            let at = h.row_at(5);
+            h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
+            h.frame(vec![press(at, false)], &window);
+            h.frame(vec![press(at, true)], &window);
+            h.frame(vec![press(at, false)], &window).activate
+        };
+        assert_eq!(
+            slow(&mut Harness::new()),
+            None,
+            "egui's default is too short"
+        );
+        let mut h = Harness::new();
+        crate::input::apply_double_click(&h.ctx, 0.5);
+        assert_eq!(slow(&mut h), Some(5));
+    }
+
     #[test]
     fn a_click_on_a_sortable_header_asks_for_its_sort() {
         let rows = rows(10);
