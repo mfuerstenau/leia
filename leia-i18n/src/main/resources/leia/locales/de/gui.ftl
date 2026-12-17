@@ -7,9 +7,9 @@ gui-count-commits = { $count ->
    *[other] { $count } Commits
 }
 
-## Das Popup „Darstellung“ der Titelleiste (SH-9)
+## Das Popup „Einstellungen“ der Titelleiste (SH-9)
 
-gui-appearance-title = Darstellung
+gui-appearance-title = Einstellungen
 gui-appearance-theme = Farbschema
 gui-appearance-reduce-motion = Bewegung reduzieren
 gui-appearance-zoom = Zoom
@@ -1386,3 +1386,17 @@ gui-count-values-in = { $count ->
     [one] { $count } Wert
    *[other] { $count } Werten
 }
+
+## Die Update-Prüfung beim Start (ADR 0171 von leia)
+
+gui-update-title = Nach Updates suchen?
+gui-update-question = Bei jedem Start nach neuerer leia-Version suchen? leia fragt GitHub nach dem neuesten Release und sendet nur die eigene Version. Unter Einstellungen später änderbar.
+gui-update-yes = Beim Start prüfen
+gui-update-no = Nicht prüfen
+gui-update-appearance = Beim Start nach Updates suchen
+gui-update-badge = leia { $version }
+gui-update-badge-tip = leia { $version } erschienen: { $url } öffnen
+gui-update-about = Updates
+gui-update-about-on = Beim Start geprüft
+gui-update-about-off = Nicht geprüft
+gui-update-about-found = { $state } · neuer: leia { $version }, { $url }

@@ -95,6 +95,14 @@ The frame around every feature: what has to be there before any index is open.
   - A switch renders the views again from their messages, without fetching them. A text already shown, such as a toast, keeps its language.
   - The languages are `en`, `de` and the user's own from `locales/` in the config folders, which `leia --write-language <code>` starts from English's files. A broken file is named, as a broken theme is: once on the TUI's start screen, and in the GUI's About, which lists every file left out.
 
+**SH-12 Update check**: a newer release of leia, looked for at start if the user chose so, and shown quietly (ADR 0171).
+- Requires: S0
+- Methods: `getUpdateCheck`, `setUpdateCheck`; the notification `updateFound`
+- Notes:
+  - Asked once, on the first start of the TUI or the GUI, while `update-check` in the config folder holds no choice; either answer is saved, Esc saves nothing. The TUI switches it with `U` on the start screen, the GUI in its Settings popup.
+  - One GET of GitHub's latest release per run, with leia's version as the User-Agent and nothing else; no retry, and no failure shows; `leia.log` has the outcome at INFO either way (newer, up to date, or failed and why).
+  - A newer release shows as `↑ leia <version>` at the right of the TUI's tab line and on its start screen, and as a badge in the GUI's title bar that opens the release page; both Abouts name it. In remote mode the host's leia checks.
+
 **SH-10 Browse paths**: the folders of the client's machine listed, to choose a folder, a file to read or a file to write, and a folder made where something is written (ADR 0156).
 - Requires: S0
 - Methods: `listDirectory`, `createDirectory`

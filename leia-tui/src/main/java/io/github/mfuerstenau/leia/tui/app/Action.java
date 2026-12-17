@@ -356,6 +356,18 @@ public sealed interface Action {
     record LoadJars() implements Action {}
 
     /**
+     * Fetch the update check's choice and what it found (ADR 0171), and report back with {@link
+     * App#updateCheckLoaded}, which asks once if nothing was chosen.
+     */
+    record LoadUpdateCheck() implements Action {}
+
+    /**
+     * Save whether leia looks for a newer release at start (ADR 0171), through the client's {@code
+     * setUpdateCheck}; a failed save is no error.
+     */
+    record SetUpdateCheck(boolean enabled) implements Action {}
+
+    /**
      * Save the language that {@code N} on the start screen switched to (ADR 0155 §9), through the
      * client's {@code setLanguage}; a failed save is no error, as for the theme.
      */

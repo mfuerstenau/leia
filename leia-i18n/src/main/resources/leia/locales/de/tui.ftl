@@ -1034,3 +1034,21 @@ tui-search-highlights-of = Hervorhebungen von Doc { $doc }
 tui-search-cannot-view-matches = Treffer nicht anzeigbar: { $error }
 tui-search-finding-every-match = Jeder Treffer in { $value } wird gesucht…
 tui-search-views-value = { $key } zeigt { $value } mit jedem Treffer markiert.
+
+## Die Update-Prüfung beim Start (ADR 0171)
+
+tui-update-title = Updates
+tui-update-question = Bei jedem Start nach neuerer leia-Version suchen? leia fragt GitHub nach dem neuesten Release und sendet nur die eigene Version.
+tui-update-yes = beim Start prüfen
+tui-update-no = nicht prüfen
+tui-update-later = nächstes Mal fragen
+tui-key-update-check = Update-Prüfung
+tui-notice-update-check-on = Update-Prüfung beim Start: an
+tui-notice-update-check-off = Update-Prüfung beim Start: aus
+tui-update-marker = ↑ leia { $version }
+tui-update-found = Neueres Release: leia { $version }, { $url }
+tui-about-update-check = Updates
+tui-about-update-check-on = beim Start geprüft (U)
+tui-about-update-check-off = nicht geprüft (U)
+tui-about-update-check-unset = nicht gewählt (U)
+tui-about-update-check-found = { $state }; neuer: leia { $version }, { $url }

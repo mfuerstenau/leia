@@ -10,9 +10,9 @@ gui-count-commits = { $count ->
    *[other] { $count } commits
 }
 
-## The title bar's Appearance popup (SH-9); $key is a key, as the language names it
+## The title bar's Settings popup (SH-9); $key is a key, as the language names it
 
-gui-appearance-title = Appearance
+gui-appearance-title = Settings
 gui-appearance-theme = Theme
 gui-appearance-reduce-motion = Reduce motion
 gui-appearance-zoom = Zoom
@@ -1389,3 +1389,17 @@ gui-count-values-in = { $count ->
     [one] { $count } value
    *[other] { $count } values
 }
+
+## The update check at start (leia's ADR 0171)
+
+gui-update-title = Check for updates?
+gui-update-question = Look for a newer leia at each start? leia asks GitHub for its latest release and sends only its version. Settings switches this later.
+gui-update-yes = Check at start
+gui-update-no = Don't check
+gui-update-appearance = Check for updates at start
+gui-update-badge = leia { $version }
+gui-update-badge-tip = leia { $version } is out: open { $url }
+gui-update-about = Updates
+gui-update-about-on = Checked at start
+gui-update-about-off = Not checked
+gui-update-about-found = { $state } · newer: leia { $version }, { $url }

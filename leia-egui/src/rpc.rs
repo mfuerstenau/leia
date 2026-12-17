@@ -24,7 +24,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{
-    protocol::{ErrorCode, SessionChanged},
+    protocol::{ErrorCode, SessionChanged, UpdateFound, UpdateInfo},
     remote::log::ConnectionLog,
 };
 
@@ -200,6 +200,8 @@ pub struct Client {
     last_id: AtomicI64,
     waiting: Waiting,
     notifications: Receiver<SessionChanged>,
+    /// The releases that `updateFound` brought (leia's ADR 0171).
+    updates: Receiver<UpdateInfo>,
     /// The last lines leia wrote on stderr, such as the script's reason for not starting.
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
@@ -208,10 +210,11 @@ pub struct Client {
 const STDERR_LINES: usize = 40;
 
 impl Client {
-    /// Starts `leia --rpc` through leia's script, which finds the JVM (`JAVA_HOME`, else `java`).
+    /// Starts `leia --rpc` through leia's script, which finds the JVM (`JAVA_HOME`, else `java`),
+    /// without the update check (leia's ADR 0171), whatever the developer chose.
     #[cfg(test)]
     pub fn spawn(leia: &Path, repaint: impl Fn() + Send + 'static) -> anyhow::Result<Self> {
-        Self::spawn_with(leia, &[], repaint)
+        Self::spawn_with(leia, &[("LEIA_OPTS", "-Dleia.update.url=")], repaint)
     }
 
     /// Starts `leia --rpc` with variables of its own, such as `LEIA_OPTS`.
@@ -267,10 +270,21 @@ impl Client {
             })?;
         let waiting: Waiting = Arc::default();
         let (notify, notifications) = mpsc::channel();
+        let (found, updates) = mpsc::channel();
         let reader_waiting = Arc::clone(&waiting);
         thread::Builder::new()
             .name("leia-rpc-in".into())
-            .spawn(move || read(BufReader::new(stdout), &reader_waiting, &notify, &repaint))?;
+            .spawn(move || {
+                read(
+                    BufReader::new(stdout),
+                    &reader_waiting,
+                    &Notify {
+                        changed: notify,
+                        found,
+                    },
+                    &repaint,
+                );
+            })?;
         Ok(Self {
             stdin: Mutex::new(child.stdin.take()),
             child: Mutex::new(child),
@@ -278,6 +292,7 @@ impl Client {
             last_id: AtomicI64::new(0),
             waiting,
             notifications,
+            updates,
         })
     }
 
@@ -285,6 +300,17 @@ impl Client {
     pub fn notifications(&self) -> Vec<SessionChanged> {
         self.notifications.try_iter().collect()
     }
+
+    /// The releases that `updateFound` brought since the last call (leia's ADR 0171).
+    pub fn updates_found(&self) -> Vec<UpdateInfo> {
+        self.updates.try_iter().collect()
+    }
+}
+
+/// Where the reader hands leia's notifications.
+struct Notify {
+    changed: Sender<SessionChanged>,
+    found: Sender<UpdateInfo>,
 }
 
 impl Call for Client {
@@ -349,12 +375,7 @@ impl Drop for Client {
     }
 }
 
-fn read(
-    stdout: impl BufRead,
-    waiting: &Waiting,
-    notify: &Sender<SessionChanged>,
-    repaint: &dyn Fn(),
-) {
+fn read(stdout: impl BufRead, waiting: &Waiting, notify: &Notify, repaint: &dyn Fn()) {
     for line in stdout.lines() {
         let Ok(line) = line else { break };
         let Ok(message) = serde_json::from_str::<Value>(&line) else {
@@ -371,7 +392,11 @@ fn read(
         } else if message["method"] == "sessionChanged"
             && let Ok(changed) = serde_json::from_value(message["params"].clone())
         {
-            let _ = notify.send(changed);
+            let _ = notify.changed.send(changed);
+        } else if message["method"] == "updateFound"
+            && let Ok(found) = serde_json::from_value::<UpdateFound>(message["params"].clone())
+        {
+            let _ = notify.found.send(found.update);
         }
         repaint();
     }

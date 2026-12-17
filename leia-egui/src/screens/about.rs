@@ -69,6 +69,8 @@ pub struct Facts<'a> {
     pub language: &'a Language,
     /// The host leia runs on, when it runs on another machine (ADR 0157).
     pub remote: Option<&'a str>,
+    /// Whether leia checks for a newer release at start, and the one it found (ADR 0171).
+    pub update: (Option<bool>, Option<&'a crate::protocol::UpdateInfo>),
 }
 
 impl AboutWindow {
@@ -198,6 +200,9 @@ impl AboutWindow {
             PAIRS.row(ui, &tr.t("gui-about-renderer"), &text);
         }
         PAIRS.row(ui, &tr.t("common-language"), &facts.language.text(tr));
+        if let Some(text) = update_text(tr, facts.update) {
+            PAIRS.row(ui, &tr.t("gui-update-about"), &text);
+        }
         let warnings = facts
             .language
             .warning(tr)
@@ -524,3 +529,26 @@ pub fn no_reader(tr: &Tr, opened: &OpenIndexResult, missing: Option<&str>) -> Op
 
 #[cfg(test)]
 mod tests;
+
+/// The update check in About: on or off, and the newer release found (ADR 0171); none while
+/// unknown.
+fn update_text(
+    tr: &Tr,
+    (enabled, newer): (Option<bool>, Option<&crate::protocol::UpdateInfo>),
+) -> Option<String> {
+    let state = tr.t(match enabled? {
+        true => "gui-update-about-on",
+        false => "gui-update-about-off",
+    });
+    Some(match newer {
+        Some(release) => tr.t_args(
+            "gui-update-about-found",
+            &[
+                Arg::text("state", &state),
+                Arg::text("version", &release.version),
+                Arg::text("url", &release.url),
+            ],
+        ),
+        None => state,
+    })
+}

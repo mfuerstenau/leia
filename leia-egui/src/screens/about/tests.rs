@@ -158,6 +158,7 @@ impl Drawn {
                 missing_runtime: None,
                 language: &self.language,
                 remote: None,
+                update: (None, None),
             };
             let mut output = self.ctx.run_ui(input, |ui| {
                 self.about.ui(ui.ctx(), &facts);

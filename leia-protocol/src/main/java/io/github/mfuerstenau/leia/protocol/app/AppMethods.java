@@ -128,6 +128,9 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.app.update.GetUpdateCheckParams;
+import io.github.mfuerstenau.leia.protocol.app.update.SetUpdateCheckParams;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateCheckResult;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -178,6 +181,21 @@ public final class AppMethods {
      */
     public static final RpcMethod<SetLanguageParams, GetLanguagesResult> SET_LANGUAGE =
             new RpcMethod<>("setLanguage", SetLanguageParams.class, GetLanguagesResult.class);
+
+    /**
+     * Whether leia looks for a newer release at start, as chosen once (ADR 0171), and the newer
+     * release this run's check found, if any. Needs no index.
+     */
+    public static final RpcMethod<GetUpdateCheckParams, UpdateCheckResult> GET_UPDATE_CHECK =
+            new RpcMethod<>("getUpdateCheck", GetUpdateCheckParams.class, UpdateCheckResult.class);
+
+    /**
+     * Saves whether leia looks for a newer release at start, {@code update-check} in the user's
+     * config folder (ADR 0171); turned on, it looks now, once per run, and sends {@code updateFound}
+     * if it finds one. A failed write is no error. Answers the choice as it is then.
+     */
+    public static final RpcMethod<SetUpdateCheckParams, UpdateCheckResult> SET_UPDATE_CHECK =
+            new RpcMethod<>("setUpdateCheck", SetUpdateCheckParams.class, UpdateCheckResult.class);
 
     /**
      * Decodes the raw numbers of doc values and the bytes of points as the TUI shows them (ADR 0033,
@@ -1324,6 +1342,8 @@ public final class AppMethods {
             ADD_HISTORY,
             GET_LANGUAGES,
             SET_LANGUAGE,
+            GET_UPDATE_CHECK,
+            SET_UPDATE_CHECK,
             FORMAT_VALUES,
             START_DOCUMENT_EXPORT,
             GET_DOCUMENT_EXPORT,

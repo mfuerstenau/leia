@@ -1042,3 +1042,21 @@ tui-search-highlights-of = Highlights of doc { $doc }
 tui-search-cannot-view-matches = Can't view the matches: { $error }
 tui-search-finding-every-match = Finding every match in { $value }…
 tui-search-views-value = { $key } views { $value } with every match marked.
+
+## The update check at start (ADR 0171)
+
+tui-update-title = Updates
+tui-update-question = Check for a newer leia at each start? leia asks GitHub for its latest release and sends only its version.
+tui-update-yes = check at start
+tui-update-no = don't check
+tui-update-later = ask next time
+tui-key-update-check = update check
+tui-notice-update-check-on = Update check at start: on
+tui-notice-update-check-off = Update check at start: off
+tui-update-marker = ↑ leia { $version }
+tui-update-found = Newer release: leia { $version }, { $url }
+tui-about-update-check = Updates
+tui-about-update-check-on = checked at start (U)
+tui-about-update-check-off = not checked (U)
+tui-about-update-check-unset = not chosen (U)
+tui-about-update-check-found = { $state }; newer: leia { $version }, { $url }

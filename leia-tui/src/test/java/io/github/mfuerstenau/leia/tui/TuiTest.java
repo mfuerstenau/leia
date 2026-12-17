@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
+import io.github.mfuerstenau.leia.client.update.Updates;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
@@ -164,6 +165,7 @@ class TuiTest {
                 backend,
                 new LeiaLog.Opened(print(OutputStream.nullOutputStream()), LogBuffer.detached()),
                 null,
+                Updates.none(),
                 Instant.now());
     }
 

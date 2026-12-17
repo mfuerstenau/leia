@@ -37,6 +37,7 @@ mod screens;
 mod session;
 mod settings;
 mod shell;
+mod update;
 mod values;
 mod widgets;
 mod window;
@@ -628,6 +629,8 @@ struct App {
     jars: JarsScreen,
     /// leia's log, whose session lives while the place is shown (leia's ADR 0151).
     log: LogScreen,
+    /// The update check at start, its question and the newer release found (ADR 0171).
+    updates: update::Updates,
     /// The dialog of the title bar's ⓘ (SH-1).
     about: AboutWindow,
     /// The title bar's menu of the open index: Reopen and Close (OP-4, OP-5).
@@ -722,6 +725,7 @@ impl App {
             jars: JarsScreen::default(),
             log: LogScreen::default(),
             about: AboutWindow::default(),
+            updates: update::Updates::default(),
             index_menu: IndexMenu::default(),
             patterns: PatternsScreen::new(args.pattern),
             export: ExportWindow::default(),
@@ -757,6 +761,7 @@ impl App {
         app.ask_home();
         app.open.start(&app.client, args.open, mode);
         app.about.start(&app.client);
+        app.updates.start(&app.client);
         app.entered(app.place);
         app
     }
@@ -816,6 +821,8 @@ impl App {
         self.ask_home();
         self.open.start(&self.client, None, None);
         self.about.start(&self.client);
+        // The host's leia checks, and keeps its own choice (ADR 0171).
+        self.updates.start(&self.client);
         self.place = Nav::Open;
         self.entered(self.place);
     }
@@ -858,6 +865,7 @@ impl App {
             self.read_runtimes();
         }
         self.about.poll();
+        self.updates.poll(self.client.updates_found());
         self.overview.poll(&self.client, &changes);
         self.terms.poll(&self.client, &changes);
         self.documents.poll(&self.client, &changes);
@@ -1513,9 +1521,12 @@ impl App {
                     missing_runtime: missing,
                     language: &self.language,
                     remote: remote.host(),
+                    update: (self.updates.enabled(), self.updates.newer()),
                 },
             )
         };
+        // Asked once, on the first start, over whatever shows (ADR 0171).
+        self.updates.dialog(&ctx, &self.client);
         self.appearance_keys(&ctx);
 
         let width = ctx.content_rect().width();
@@ -1583,6 +1594,8 @@ impl App {
                 let patterns = &mut self.patterns;
                 let index_menu = &mut self.index_menu;
                 let about = &mut self.about;
+                let updates = &self.updates;
+                let update_check = self.updates.enabled();
                 let remote_ref = &*remote;
                 let badge = &mut badge;
                 let client = &self.client;
@@ -1625,6 +1638,8 @@ impl App {
                         Nav::Overview | Nav::Documents | Nav::Commits | Nav::Check => !blocked,
                         _ => false,
                     };
+                    // A newer release, quietly (ADR 0171).
+                    updates.badge(ui, own || compact);
                     // The remote leia's badge (ADR 0157), before the open index's.
                     *badge = remote_screen::badge(ui, remote_ref, own || compact);
                     // The open index's menu (OP-4, OP-5): brief beside a place's own actions.
@@ -1638,7 +1653,8 @@ impl App {
                     jobs_action = jobs::jobs_indicator(ui, &running, false);
                     about_opened = about.button(ui);
                     // Left to right: the appearance last, nearest the window's buttons.
-                    appearance = appearance::button(ui, settings, reduced_by_flag, language);
+                    appearance =
+                        appearance::button(ui, settings, reduced_by_flag, language, update_check);
                 });
                 if bar.toggle_sidebar {
                     self.sidebar = Some(!collapsed);
@@ -1650,6 +1666,9 @@ impl App {
         }
         if let Some(lang) = appearance.language {
             self.choose_language(lang);
+        }
+        if let Some(on) = appearance.update_check {
+            self.updates.set(&self.client, on);
         }
         if about_opened {
             self.read_runtimes();

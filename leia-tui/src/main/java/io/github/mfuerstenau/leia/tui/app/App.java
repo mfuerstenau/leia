@@ -63,6 +63,9 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateCheckChoice;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateCheckResult;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateInfo;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
@@ -148,6 +151,7 @@ public final class App {
                 .key(APP, "L", "tui-key-log")
                 .key(APP, "T", "tui-key-theme")
                 .more(APP, "N", "tui-key-language")
+                .more(APP, "U", "tui-key-update-check")
                 .key(APP, "?", "tui-key-keys")
                 .build();
     }
@@ -340,6 +344,15 @@ public final class App {
 
     /** The jars popup, while it is open; or null. */
     private @Nullable JarsPopup jars;
+
+    /** The question whether to look for a newer release at start, until answered (ADR 0171). */
+    private @Nullable UpdateQuestion updateQuestion;
+
+    /** Whether leia looks for a newer release at start, as the client last said (ADR 0171). */
+    private UpdateCheckChoice updateChoice = UpdateCheckChoice.UNSET;
+
+    /** The newer release that the check at start found, if any (ADR 0171). */
+    private @Nullable UpdateInfo update;
 
     /** The window that downloads runtimes (ADR 0080), while it is open; or null. */
     private @Nullable RuntimeWindow runtimeWindow;
@@ -2048,6 +2061,63 @@ public final class App {
     }
 
     /**
+     * The update check's choice and what it found (ADR 0171); with {@code ask}, the question whether
+     * to check at start, if nothing was chosen and a choice can be saved.
+     */
+    public void updateCheckLoaded(UpdateCheckResult result, boolean ask) {
+        updateChoice = result.choice();
+        result.newer().ifPresent(found -> update = found);
+        if (ask && result.choice() == UpdateCheckChoice.UNSET && result.canSave()) {
+            updateQuestion = new UpdateQuestion(words);
+        }
+    }
+
+    /** The check at start found a newer release (ADR 0171). */
+    public void updateFound(UpdateInfo found) {
+        update = found;
+    }
+
+    /** {@code y} and {@code n} answer the update question and save the answer; Esc asks again next time. */
+    private Optional<Action> updateQuestionKey(KeyEvent key) {
+        if (key.code() == KeyCode.ESCAPE) {
+            updateQuestion = null;
+            return Optional.empty();
+        }
+        if (key.code() != KeyCode.CHAR || key.hasCtrl() || key.hasAlt()) {
+            return Optional.empty();
+        }
+        int letter = Character.toLowerCase(key.codePoint());
+        if (letter != 'y' && letter != 'n') {
+            return Optional.empty();
+        }
+        boolean on = letter == 'y';
+        updateQuestion = null;
+        updateChoice = on ? UpdateCheckChoice.ON : UpdateCheckChoice.OFF;
+        return Optional.of(new Action.SetUpdateCheck(on));
+    }
+
+    /** Whether the update question shows. */
+    public boolean updateQuestionShown() {
+        return updateQuestion != null;
+    }
+
+    /** The update check in the about window: on or off, and the newer release found. */
+    private String updateText() {
+        String state = switch (updateChoice) {
+            case ON -> words.t("tui-about-update-check-on");
+            case OFF -> words.t("tui-about-update-check-off");
+            case UNSET -> words.t("tui-about-update-check-unset");
+        };
+        return update == null
+                ? state
+                : words.t(
+                        "tui-about-update-check-found",
+                        Arg.text("state", state),
+                        Arg.text("version", update.version()),
+                        Arg.text("url", update.url()));
+    }
+
+    /**
      * A screen session's view changed (ADR 0140): the view of the screen or window it is of is
      * fetched, unless it has that version or a fetch is under way; a window whose session ended goes.
      * A notification of a session whose screen shows no view yet is kept for its first.
@@ -2248,6 +2318,9 @@ public final class App {
         }
         if (aboutWindow != null) {
             return aboutWindowKey(key);
+        }
+        if (updateQuestion != null) {
+            return updateQuestionKey(key);
         }
         if (busy) {
             return Optional.empty();
@@ -2472,6 +2545,7 @@ public final class App {
         lines.add(Line.empty());
         lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
         lines.add(labelLine(words.t("common-language"), languageText()));
+        lines.add(labelLine(words.t("tui-about-update-check"), updateText()));
         if (opened != null) {
             lines.add(labelLine(words.t("common-column-index"), opened.path()));
             lines.add(labelLine(
@@ -2820,6 +2894,16 @@ public final class App {
                 themeFile.save(theme);
                 notice = new Notice.ThemeChanged(theme.id());
             }
+            case 'U' -> {
+                // Only on the start screen, as T: turns the update check at start on or off (ADR 0171).
+                if (opened != null || screen == Screen.ANALYSIS) {
+                    return screenKey(key);
+                }
+                boolean on = updateChoice != UpdateCheckChoice.ON;
+                updateChoice = on ? UpdateCheckChoice.ON : UpdateCheckChoice.OFF;
+                notice = new Notice.UpdateCheckChanged(on);
+                return Optional.of(new Action.SetUpdateCheck(on));
+            }
             case 'N' -> {
                 // Only on the start screen, as T: the words of every screen follow at the next frame.
                 if (opened != null || screen == Screen.ANALYSIS) {
@@ -3154,6 +3238,9 @@ public final class App {
         if (logWindow != null) {
             logWindow.render(frame, body);
         }
+        if (updateQuestion != null) {
+            updateQuestion.render(frame, body);
+        }
     }
 
     /** Draws the shown screen into {@code body}. */
@@ -3337,6 +3424,11 @@ public final class App {
         lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
         lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
+        if (update != null) {
+            lines.add(Line.styled(
+                    words.t("tui-update-found", Arg.text("version", update.version()), Arg.text("url", update.url())),
+                    Palette.current().secondary()));
+        }
         lines.add(Line.from(words.t("tui-start-hint")));
         lines.add(Line.from(
                 logFile == null
@@ -3405,9 +3497,26 @@ public final class App {
             return notice.line(words);
         }
         if (exporting.isPresent()) {
-            return Line.from(exporting.get());
+            return withUpdate(Line.from(exporting.get()));
         }
-        return opened != null ? marker(opened) : null;
+        return withUpdate(opened != null ? marker(opened) : null);
+    }
+
+    /** {@code line} with the newer release found at its end, quietly (ADR 0171). */
+    private @Nullable Line withUpdate(@Nullable Line line) {
+        if (update == null) {
+            return line;
+        }
+        Span marker = Span.styled(
+                words.t("tui-update-marker", Arg.text("version", update.version())),
+                Palette.current().secondary());
+        if (line == null) {
+            return Line.from(marker);
+        }
+        List<Span> spans = new ArrayList<>(line.spans());
+        spans.add(Span.raw("  "));
+        spans.add(marker);
+        return Line.from(spans);
     }
 
     /** The tabs, and the notice, the running export or how the index was opened, right-aligned after them. */
