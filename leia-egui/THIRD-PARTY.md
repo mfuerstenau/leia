@@ -7209,7 +7209,7 @@ SOFTWARE.
 
 ### MIT License
 
-Used by: os_pipe 1.3.0-SNAPSHOT
+Used by: os_pipe 1.2.4
 
 ```text
 The MIT License (MIT)
