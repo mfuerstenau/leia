@@ -124,7 +124,7 @@ class CheckSessionTest {
         assertThat(failed.listing()).isEqualTo(CheckListing.FAILED);
         assertThat(failed.listingText())
                 .hasValueSatisfying(text -> assertThat(text.fallback())
-                        .startsWith("Cannot list the segments: ")
+                        .startsWith("Can't list the segments: ")
                         .contains("boom"));
         assertThat(session.listAgain().listing()).isEqualTo(CheckListing.LOADING);
         assertThat(server.calls(Methods.GET_CHECK_TARGETS)).hasSize(2);

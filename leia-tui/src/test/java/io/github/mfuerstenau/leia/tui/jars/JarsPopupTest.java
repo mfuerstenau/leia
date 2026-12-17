@@ -97,7 +97,7 @@ class JarsPopupTest {
 
         popup.jarsFailed("boom");
 
-        assertThat(render(popup, 100, 12)).contains("Cannot list the jars: boom");
+        assertThat(render(popup, 100, 12)).contains("Can't list the jars: boom");
         assertThat(popup.waiting()).isFalse();
     }
 

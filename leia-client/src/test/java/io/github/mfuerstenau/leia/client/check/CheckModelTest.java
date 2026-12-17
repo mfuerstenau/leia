@@ -108,7 +108,7 @@ class CheckModelTest {
         assertThat(model.listing().map(Message::fallback)).hasValue("Listing the segments…");
         model.targetsFailed(Errors.message(new RpcException(ErrorCode.INTERNAL_ERROR, "boom")));
         assertThat(model.listing().map(Message::fallback))
-                .hasValue("Cannot list the segments: boom (INTERNAL_ERROR -32603)");
+                .hasValue("Can't list the segments: boom (INTERNAL_ERROR -32603)");
         assertThat(model.listAgain()).hasValue(new Request.LoadTargets());
         assertThat(model.listAgain()).isEmpty();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0"))));

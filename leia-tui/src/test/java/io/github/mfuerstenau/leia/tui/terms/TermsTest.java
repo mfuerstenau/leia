@@ -359,7 +359,7 @@ class TermsTest {
         Play play = new Play(FIELDS);
         play.fail(Methods.GET_TERMS, "unreadable");
 
-        assertThat(play.render()).contains("Cannot read the terms", "unreadable");
+        assertThat(play.render()).contains("Can't read the terms", "unreadable");
     }
 
     @Test

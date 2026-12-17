@@ -194,9 +194,9 @@ tui-key-write-a-copy = write copy
 
 ## Shared by the screens
 
-tui-list-cannot-read-more = Cannot read more: { $error }
+tui-list-cannot-read-more = Can't read more: { $error }
 tui-about-build = build { $commit }
-tui-open-stats-failed = cannot read the index statistics: { $error }
+tui-open-stats-failed = can't read the index statistics: { $error }
 
 tui-key-clear = clear
 tui-key-done = done
@@ -258,7 +258,7 @@ tui-notice-reopened = Reopened: { $text }
 tui-notice-not-supported = { $what }: { $reason }
 tui-notice-export-failed = Export failed: { $error }
 tui-notice-export-running = An export runs; { $key } cancels it
-tui-notice-cannot-download = Cannot download runtimes: { $reason }
+tui-notice-cannot-download = Can't download runtimes: { $reason }
 tui-notice-theme = Theme: { $theme }
 tui-notice-themes-left-out = Theme left out: { $reason }{ $more ->
     [0] { "" }
@@ -436,7 +436,7 @@ tui-jars-default-folder-place = default folder
 tui-jars-runtimes = Runtimes:
 tui-jars-runtimes-none = none (not run from leia.jar)
 tui-jars-runtimes-missing = (missing)
-tui-jars-cannot-list = Cannot list the jars: { $error }
+tui-jars-cannot-list = Can't list the jars: { $error }
 tui-jars-listing = Listing the jars…
 tui-jars-none = No jars loaded
 tui-jars-loaded = Loaded: { $jars }
@@ -575,7 +575,7 @@ tui-search-recall-single-about = The approximate top k of the line's target is c
 # with their nouns; $size, $done and $total sizes.
 tui-runtimes-title = Download runtimes
 tui-runtimes-reading = Reading runtimes/…
-tui-runtimes-cannot-plan = Cannot plan the download: { $error }
+tui-runtimes-cannot-plan = Can't plan the download: { $error }
 tui-runtimes-nothing-to-download = Every runtime is loaded or complete; there is nothing to download.
 tui-runtimes-to-remove = To remove: { $files }
 tui-runtimes-source = { $source }, and checks each against the SHA-256 and size that leia's build recorded.
@@ -664,7 +664,7 @@ tui-overview-schema-failed = check failed: { $error }
 ## The commits screen (4). $key is a key's name.
 
 tui-commits-go-documents = documents of { $segment }
-tui-commits-cannot-list = Cannot list the commits: { $error }
+tui-commits-cannot-list = Can't list the commits: { $error }
 tui-commits-indexes = Indexes ({ $count })
 tui-commits-title = Commits ({ $count }{ $unreadable ->
     [0] { "" }
@@ -679,7 +679,7 @@ tui-commits-unreadable = unreadable: { $error }
 tui-commits-segments-of = Segments of { $file } ({ $count })
 tui-commits-no-segments = No segments.
 tui-commits-could-not-read = { $file } could not be read.
-tui-commits-cannot-read = Cannot read the commit: { $error }
+tui-commits-cannot-read = Can't read the commit: { $error }
 tui-commits-details = Details
 tui-commits-segment = Segment { $segment }
 tui-commits-opened = The opened commit.
@@ -708,7 +708,7 @@ tui-count-other-fields = { $count ->
 
 tui-prompt-type-to-filter = type to filter
 tui-analysis-analyzer-title = Analyzer · { $key } edits it
-tui-analysis-cannot-list = Cannot list the components: { $error }
+tui-analysis-cannot-list = Can't list the components: { $error }
 tui-analysis-any-field = for any field · { $key } picks one
 tui-analysis-own = its own · { $key } drops it
 tui-analysis-default = the default one
@@ -815,7 +815,7 @@ tui-terms-field-points = pt { $dimensions }×{ $bytes }
 tui-terms-field-graph = hnsw { $dimension }d
 tui-terms-from = { $field } at { $from }
 tui-terms-seeks = ({ $key } seeks)
-tui-terms-cannot-read = Cannot read the terms: { $error }
+tui-terms-cannot-read = Can't read the terms: { $error }
 tui-terms-none-from = No term from there on.
 tui-terms-none = The field has no terms.
 tui-terms-postings-title = Postings ({ $count }){ $filter ->
@@ -823,19 +823,19 @@ tui-terms-postings-title = Postings ({ $count }){ $filter ->
     [marked] { " " }· • filter
    *[none] { "" }
 }
-tui-terms-cannot-read-postings = Cannot read the postings: { $error }
+tui-terms-cannot-read-postings = Can't read the postings: { $error }
 tui-terms-no-postings = No postings.
 tui-terms-no-postings-in-filter = No postings in the filter.
-tui-terms-cannot-read-points = Cannot read the points: { $error }
+tui-terms-cannot-read-points = Can't read the points: { $error }
 tui-terms-in-docs = { $what } in { $docs }
 tui-terms-no-points = The field has no points.
 tui-terms-node-points = { $count } pts
-tui-terms-cannot-read-it = cannot read it: { $error }
+tui-terms-cannot-read-it = can't read it: { $error }
 tui-terms-leaf-hint = { $key } on a leaf (•) shows its points.
 tui-terms-points-count = Points ({ $count })
 tui-terms-points-cut = Points ({ $count } of { $cell })
 tui-terms-no-graphs = The runtime that reads this index doesn't read HNSW graphs.
-tui-terms-cannot-read-graphs = Cannot read the graphs: { $error }
+tui-terms-cannot-read-graphs = Can't read the graphs: { $error }
 tui-terms-no-vectors = No segment has vectors in the field.
 tui-terms-no-graph = no graph
 tui-terms-more = { $key } more ({ $fetched } of { $total })
@@ -844,8 +844,8 @@ tui-terms-node = ord { $ord } · doc { $doc }{ $deleted ->
    *[no] { "" }
 }
 tui-terms-node-hint = { $key } on a node shows its neighbours.
-tui-terms-cannot-read-node = Cannot read the node: { $error }
-tui-terms-cannot-read-node-title = cannot read the node: { $error }
+tui-terms-cannot-read-node = Can't read the node: { $error }
+tui-terms-cannot-read-node-title = can't read the node: { $error }
 tui-terms-self = node
 tui-terms-none-neighbours = none
 ## A field's doc values as a whole (ADR 0167): its row, its values, and the count and comparison beside them
@@ -854,7 +854,7 @@ tui-terms-go-search-value = search { $field } for the value
 tui-terms-dv-only-sorted = { $key } works on sorted doc values only
 tui-terms-dv-only-numbers = { $key } works on numbers only
 tui-terms-dv-not-sorted = Only sorted doc values list their values. { $key } counts these.
-tui-terms-dv-cannot-read = Cannot read the doc values: { $error }
+tui-terms-dv-cannot-read = Can't read the doc values: { $error }
 tui-terms-dv-none-from = No value from there on.
 tui-terms-dv-none = The field has no doc values.
 tui-terms-dv-column-segments = Segs
@@ -888,12 +888,12 @@ tui-terms-walk = ord { $ords }
 
 tui-documents-pinned-segment = segment { $segment }
 tui-documents-no-documents = The index has no documents.
-tui-documents-cannot-read = Cannot read it: { $error }
+tui-documents-cannot-read = Can't read it: { $error }
 tui-documents-hit-of = { $index } of { $count }  { $keys } steps
 tui-documents-fields-shown = { $shown } of { $count }, { $key } shows all
 tui-documents-seeks = { $key } seeks
 tui-documents-no-match = no match
-tui-documents-matches-failed = cannot find the matches
+tui-documents-matches-failed = can't find the matches
 tui-documents-finding-matches = finding matches…
 tui-documents-matches-in = matches in { $count }
 tui-documents-more = (+{ $count } more)
@@ -904,17 +904,17 @@ tui-documents-norm-length = length { $length }{ $boost ->
    *[no] { "" }
 }
 tui-documents-matches-line = { $count } in { $values }, offsets from { $source }, { $key } views them
-tui-documents-cannot-find-them = cannot find them: { $error }
+tui-documents-cannot-find-them = can't find them: { $error }
 tui-documents-cut-at = (cut at { $size })
 tui-documents-hit-doc = doc { $index } of { $count } ({ $keys })
-tui-documents-cannot-read-positions = cannot read the positions: { $error }
+tui-documents-cannot-read-positions = can't read the positions: { $error }
 tui-documents-no-positions = no positions indexed
 tui-documents-value-cut = cut at { $cut } of { $size }, { $key } views it whole
 tui-documents-views-whole = { $key } views it whole
 tui-documents-vector-length = length { $length }, { $nearest } finds the nearest, { $node } its graph node
 tui-documents-loads-it = { $key } loads it
 tui-documents-not-read = not read
-tui-documents-cannot-read-it = cannot read it: { $error }
+tui-documents-cannot-read-it = can't read it: { $error }
 tui-documents-rebuild-hint = { $key } rebuilds { $what ->
     [both] the terms and points
     [points] the points
@@ -941,7 +941,7 @@ tui-viewer-copied = Copied { $size } as { $mode } (OSC 52){ $large ->
     [yes] ; terminals may drop copies this large
    *[no] { "" }
 }.
-tui-viewer-cut-failed = Cut; cannot fetch it whole: { $error }
+tui-viewer-cut-failed = Cut; can't fetch it whole: { $error }
 tui-viewer-cut-fetching = Cut at { $size } of { $full }; fetching it whole…
 tui-viewer-match = match { $index } of { $count }
 tui-viewer-matches-hidden = { $key } shows them
@@ -994,12 +994,12 @@ tui-search-encoding-hex = hex
 tui-search-encoding-text = text
 tui-search-where = where
 tui-search-filter-hint = { $key } types a filter in classic syntax, default field { $field }
-tui-search-cannot-read-target = Cannot read the target
-tui-search-cannot-read-values = Cannot read the values
+tui-search-cannot-read-target = Can't read the target
+tui-search-cannot-read-values = Can't read the values
 tui-search-failed = Search failed
 tui-search-searching = searching… { $percent }%
 tui-search-sorted-by = sorted by
-tui-search-cannot-read-more = cannot read more
+tui-search-cannot-read-more = can't read more
 tui-search-first-only = first { $count } only
 tui-search-no-match = No document matches.
 tui-search-explanation = Explanation of doc { $doc }
@@ -1039,6 +1039,6 @@ tui-search-highlights-text-field = terms of the field
 tui-search-highlights-text-any-field = terms of any field
 tui-search-highlights-text-off = off
 tui-search-highlights-of = Highlights of doc { $doc }
-tui-search-cannot-view-matches = Cannot view the matches: { $error }
+tui-search-cannot-view-matches = Can't view the matches: { $error }
 tui-search-finding-every-match = Finding every match in { $value }…
 tui-search-views-value = { $key } views { $value } with every match marked.

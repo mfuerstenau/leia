@@ -305,7 +305,7 @@ class ViewerTest {
         assertThat(viewer.fetch()).hasValue(new Event.Fetch(1, "f", 0));
 
         viewer.failed(1, "f", 0, "gone");
-        assertThat(render(viewer, 80, 6)).contains("Cut; cannot fetch it whole: gone");
+        assertThat(render(viewer, 80, 6)).contains("Cut; can't fetch it whole: gone");
     }
 
     @Test

@@ -153,8 +153,7 @@ class RuntimeInstallTest {
         assertThat(yes()).isEqualTo(1);
 
         assertThat(error())
-                .contains(
-                        "leia: cannot download lucene-core-7.7.3.jar from " + repository.base() + path + ": HTTP 404");
+                .contains("leia: can't download lucene-core-7.7.3.jar from " + repository.base() + path + ": HTTP 404");
     }
 
     @Test
@@ -163,7 +162,7 @@ class RuntimeInstallTest {
 
         assertThat(yes()).isEqualTo(1);
 
-        assertThat(error()).contains("leia: cannot create " + runtimes.resolve("lucene10"), "runtimes/ isn't writable");
+        assertThat(error()).contains("leia: can't create " + runtimes.resolve("lucene10"), "runtimes/ isn't writable");
     }
 
     @Test
@@ -368,8 +367,8 @@ class RuntimeInstallTest {
             Map<RuntimeCatalog.Known, String> failed = install().refreshOwnJars(listener());
 
             assertThat(failed).containsOnlyKeys(known("lucene9"));
-            assertThat(failed.get(known("lucene9"))).contains("cannot write " + lucene9.resolve("leia-lucene9.jar"));
-            assertThat(error()).contains("leia: cannot write ");
+            assertThat(failed.get(known("lucene9"))).contains("can't write " + lucene9.resolve("leia-lucene9.jar"));
+            assertThat(error()).contains("leia: can't write ");
             assertThat(lucene9.resolve("leia-lucene9.jar")).hasContent("an older leia's");
         } finally {
             assertThat(lucene9.toFile().setWritable(true)).isTrue();

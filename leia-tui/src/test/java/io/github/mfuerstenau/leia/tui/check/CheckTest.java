@@ -335,7 +335,7 @@ class CheckTest {
         assertThat(play.render(80, 40)).contains("Listing the segments…");
         play.listFailed("boom");
         assertThat(play.render(80, 40))
-                .contains("Cannot list the segments: boom")
+                .contains("Can't list the segments: boom")
                 .contains("(r tries again)");
 
         assertThat(play.press(key('r'))).contains(new Check.Op.ListAgain());
