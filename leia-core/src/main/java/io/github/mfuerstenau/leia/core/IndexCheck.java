@@ -184,7 +184,7 @@ public final class IndexCheck {
             for (SegmentCommitInfo info : SegmentInfos.readLatestCommit(directory)) {
                 names.add(info.info.name);
             }
-            return names;
+            return List.copyOf(names);
         } catch (IOException | RuntimeException _) {
             return List.of();
         }

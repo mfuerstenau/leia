@@ -1,6 +1,6 @@
 # Runtimes: features and differences
 
-leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, beside `leia.jar` or in the user's data folder (ADR 0098), which holds no Lucene itself (ADR 0044, ADR 0072): indexes of Lucene 9 and 10, and those whose version it can't detect, with Lucene 10.6.0 in the jar chain; older ones with an older Lucene in a class loader of its own. Each folder has the runtime's adapter jar and the official Lucene jars it lists, which `D` on leia's start screen downloads, or `leia --download-runtimes --runtime <folder>` unattended (ADR 0073, ADR 0080). Without its folder, an index opens only without a reader, and the about screen says what is missing:
+leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, beside `leia.jar` or in the user's data folder (ADR 0098), which holds no Lucene itself (ADR 0044, ADR 0072): indexes of Lucene 9 and 10, and those whose version it can't detect, with Lucene 10.6.1 in the jar chain; older ones with an older Lucene in a class loader of its own. Each folder has the runtime's adapter jar and the official Lucene jars it lists, which `D` on leia's start screen downloads, or `leia --download-runtimes --runtime <folder>` unattended (ADR 0073, ADR 0080). Without its folder, an index opens only without a reader, and the about screen says what is missing:
 
 | Runtime | Folder | Reads indexes of |
 |---|---|---|
@@ -8,15 +8,15 @@ leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, be
 | 5.5.5 | `runtimes/lucene5` | 4.x, 5.x |
 | 7.7.3 | `runtimes/lucene7` | 6.x, 7.x |
 | 9.12.3 | `runtimes/lucene9` | 8.x, also once 9.x wrote to them |
-| 10.6.0 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
+| 10.6.1 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
 
-The first index of a path decides which Lucene opens it, by the major in its newest `segments_N` (`SegmentsHeader`, ADR 0044 §3, ADR 0045 §3). `openIndex` reports that Lucene as `luceneRuntime`, and what works on the index as `features`. A runtime has the features of the groups it implements (`RuntimeResults.features`), and some only if a field of the index has the data; 10.6.0 has every group.
+The first index of a path decides which Lucene opens it, by the major in its newest `segments_N` (`SegmentsHeader`, ADR 0044 §3, ADR 0045 §3). `openIndex` reports that Lucene as `luceneRuntime`, and what works on the index as `features`. A runtime has the features of the groups it implements (`RuntimeResults.features`), and some only if a field of the index has the data; 10.6.1 has every group.
 
 ## Features
 
 `RuntimeFeaturesTest` checks this table against what `openIndex` reports for each runtime's newest test index: its rows against `Feature`, and each column against the features of that runtime. A cell starting with ✓ is a feature the runtime has. The condensed table of the user README in the distribution (`leia-app/src/dist/README.md`, ADR 0083) is checked against this one by the same test.
 
-| Feature | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.0 |
+| Feature | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.1 |
 |---|---|---|---|---|---|
 | `INDEX_STATS` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `TOP_TERMS` | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -63,13 +63,13 @@ A runtime reports the parts of search it has, such as `CLASSIC_SEARCH`, `TERM_SE
 
 Every runtime reports the open reader's segments in `getIndexStats`, from runtime interface 6 on (ADR 0051), so the documents screen shows and pins segments on every index with a reader.
 
-**Without a reader** (ADR 0021), an index has `COMMITS` and `CHECK_INDEX`, and `CHECK_LEVELS` and `CHECK_THREADS` too if its first index goes to a runtime with levels, which 3.6.2 for 2.x and 3.x isn't, or with threads, which only 9.12.3 and 10.6.0 are (ADR 0045 §4, ADR 0046 §6, ADR 0093). An index whose runtime isn't loaded opens too; its commits and check then say which runtime jar is missing (ADR 0071).
+**Without a reader** (ADR 0021), an index has `COMMITS` and `CHECK_INDEX`, and `CHECK_LEVELS` and `CHECK_THREADS` too if its first index goes to a runtime with levels, which 3.6.2 for 2.x and 3.x isn't, or with threads, which only 9.12.3 and 10.6.1 are (ADR 0045 §4, ADR 0046 §6, ADR 0093). An index whose runtime isn't loaded opens too; its commits and check then say which runtime jar is missing (ADR 0071).
 
 ## Differences
 
 Where the runtimes give the same feature in different ways. The facades of 5.5.5, 7.7.3 and 9.12.3 are copies of each other (ADR 0050), so a fix to one belongs in the others; this table is where their drift shows. Not checked by a test.
 
-| Area | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.0 |
+| Area | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.1 |
 |---|---|---|---|---|---|
 | Terms | strings, as UTF-8 | bytes | bytes | bytes | bytes |
 | Postings of deleted documents | skipped, though `docFreq` counts them | marked | marked | marked | marked |
@@ -93,7 +93,7 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 | Soft deletes, index sort, min version | – | – | soft deletes from 7.4, index sort from 6.2, min version from 7.0 | ✓ | ✓ |
 | Formats: points, KNN vectors | – | – | points | both; KNN vectors from 9.0 segments | both |
 | Copy from (ADR 0134) | terms reordered from UTF-16 to UTF-8; norms a byte per document; no term statistics, which the writer counts | doc values read by document, those with `getDocsWithField`; norms that aren't 0 | iterators; points through `intersect` | iterators; points through the `PointTree`, vectors from 9.5 | iterators |
-| Copy to (ADR 0134) | – | doc values and norms read into memory a field at a time; no points, vectors, soft deletes nor index sort; norms anew as `floatToByte315(1/√length)` | an unsorted segment sorted by the merger; no vectors nor parent field | as 10.6.0, without the skip index | `SortingCodecReader` for an unsorted segment; norms anew as `intToByte4(length)` |
+| Copy to (ADR 0134) | – | doc values and norms read into memory a field at a time; no points, vectors, soft deletes nor index sort; norms anew as `floatToByte315(1/√length)` | an unsorted segment sorted by the merger; no vectors nor parent field | as 10.6.1, without the skip index | `SortingCodecReader` for an unsorted segment; norms anew as `intToByte4(length)` |
 | Rebuild (ADR 0059, ADR 0062) | terms only, no points, no total; fields with payloads from the postings, since its term vectors have none; deleted documents through raw postings | terms only: no points | terms, and points through `PointValues.intersect` | terms, and points through the `PointTree` | as 9.12.3 |
 | Point cell sizes | – | – | computed from the tree's shape (ADR 0048 §5) | from the `PointTree` | from the `PointTree` |
 | Norms, decoded by the created major (ADR 0047, ADR 0048 §3) | `floatToByte315(1/√length)` | `floatToByte315(1/√length)` | 6: `floatToByte315(1/√length)`, 7: the length | the length | the length |
@@ -131,7 +131,7 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 
 ## Servers
 
-`--server` reads the shards of an Elasticsearch or OpenSearch installation with its own Lucene, codecs and formats (ADR 0090): leia's adapter for its Lucene's major, `runtimes/lucene9` or `runtimes/lucene10`, over the jars of its `lib/`. It reads the indexes of that major and the one before, ahead of the runtimes above; an index it fails to open goes to the runtime above. The adapters are built for 9.12.3 and 10.6.0, so a server's older minor may lack what a feature needs: the Lucene 9 adapter leaves out KNN vectors, points and highlighting on a Lucene without their APIs (ADR 0091), and any other such feature is `NOT_SUPPORTED`. Tried with single-node servers on Java 25, through the calls of the screens:
+`--server` reads the shards of an Elasticsearch or OpenSearch installation with its own Lucene, codecs and formats (ADR 0090): leia's adapter for its Lucene's major, `runtimes/lucene9` or `runtimes/lucene10`, over the jars of its `lib/`. It reads the indexes of that major and the one before, ahead of the runtimes above; an index it fails to open goes to the runtime above. The adapters are built for 9.12.3 and 10.6.1, so a server's older minor may lack what a feature needs: the Lucene 9 adapter leaves out KNN vectors, points and highlighting on a Lucene without their APIs (ADR 0091), and any other such feature is `NOT_SUPPORTED`. Tried with single-node servers on Java 25, through the calls of the screens:
 
 | Server | Lucene | With `--server` |
 |---|---|---|

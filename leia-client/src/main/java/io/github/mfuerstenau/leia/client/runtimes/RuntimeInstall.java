@@ -942,7 +942,7 @@ public final class RuntimeInstall {
                 found.add(folder);
             }
         }
-        return found;
+        return List.copyOf(found);
     }
 
     private void unusedFiles(RuntimeCatalog.Known runtime, Path folder, List<Unused> found) {

@@ -306,7 +306,7 @@ public final class ServerRuntimes {
             jars.addAll(jarsIn(home, folder));
             addExtended(home, installation, plugin, folder, new HashSet<>(Set.of(plugin)), jars);
         }
-        return jars;
+        return List.copyOf(jars);
     }
 
     /**

@@ -570,7 +570,7 @@ public final class CheckModel {
             problems.add(Messages.of(
                     "client-check-not-found", Arg.text("segments", String.join(", ", index.segmentsNotFound()))));
         }
-        return problems;
+        return List.copyOf(problems);
     }
 
     /** What a level checks: {@code checksums}, {@code integrity} or {@code slow}. */

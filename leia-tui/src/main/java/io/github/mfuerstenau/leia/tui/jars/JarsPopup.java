@@ -397,7 +397,7 @@ public final class JarsPopup {
                     Span.raw("  " + name + "  "),
                     Span.styled(place, Palette.current().muted())));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** {@code path} with the home directory as {@code ~}. */
@@ -460,6 +460,6 @@ public final class JarsPopup {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.styled(summary + ":", Palette.current().success()));
         lines.addAll(details);
-        return lines;
+        return List.copyOf(lines);
     }
 }

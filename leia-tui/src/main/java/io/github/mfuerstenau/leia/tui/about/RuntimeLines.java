@@ -121,7 +121,7 @@ public final class RuntimeLines {
             lines.add(Line.styled(words.t("tui-about-runtimes-without"), warning));
         }
         lines.add(Line.empty());
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** The majors of the indexes a runtime reads, such as {@code 9–10} or {@code 8}. */
