@@ -1088,8 +1088,8 @@ gui-analysis-attr-type = type
 
 ## The auto stop words dialog (AN-5)
 
-gui-stop-words-percentage = Write a percentage from 0 to 100.
-gui-stop-words-number = Write a number of documents, 0 or more.
+gui-stop-words-percentage = Enter a percentage from 0 to 100.
+gui-stop-words-number = Enter a number of documents, 0 or more.
 gui-stop-words-finding = Finding the stop words
 gui-stop-words-scanned = { $count ->
     [one] { $count } term scanned
@@ -1112,13 +1112,13 @@ gui-stop-words-clear-tip = Analyze without them
 gui-analyzer-add-char-filter = + Char filter
 gui-analyzer-add-token-filter = + Token filter
 gui-analyzer-the-default = the default analyzer
-gui-analyzer-the-token-length = The token length
-gui-analyzer-the-smallest-shingle = The smallest shingle
-gui-analyzer-the-largest-shingle = The largest shingle
+gui-analyzer-the-token-length = Token length
+gui-analyzer-the-smallest-shingle = Smallest shingle
+gui-analyzer-the-largest-shingle = Largest shingle
 gui-analyzer-shingle-order = The smallest shingle can't be larger than the largest.
-gui-analyzer-the-token-limit = The token limit
-gui-analyzer-at-least = { $what }: write a whole number of at least { $min }.
-gui-analyzer-from-to = { $what }: write a whole number from { $min } to { $max }.
+gui-analyzer-the-token-limit = Token limit
+gui-analyzer-at-least = { $what }: enter a whole number of at least { $min }.
+gui-analyzer-from-to = { $what }: enter a whole number from { $min } to { $max }.
 gui-analyzer-try = Try
 gui-analyzer-try-tip = Analyze with it; leia keeps it if it can ({ $key })
 gui-analyzer-trying = Trying…

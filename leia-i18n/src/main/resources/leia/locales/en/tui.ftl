@@ -760,7 +760,7 @@ tui-analyzer-note-stem-overrides = Stem overrides: word=stem pairs, - for none, 
 tui-analyzer-note-locale = Locale: a BCP 47 language tag; ICU's collators also read its -u- keywords, such as de-u-co-phonebk. Quaternary strength is ICU's only, full decomposition the JDK's only.
 tui-analyzer-note-stop-tags = Stop tags like stop words. A user dictionary is a file in Kuromoji's or Nori's own format.
 tui-analyzer-note-user-dictionary = A user dictionary is a file in Kuromoji's own format.
-tui-analyzer-param-format = Write the parameter as name=value.
+tui-analyzer-param-format = Enter the parameter as name=value.
 tui-analyzer-filter = Filter:
 tui-analyzer-typed-class-name = class name
 tui-analyzer-typed-name = name

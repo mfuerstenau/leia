@@ -773,11 +773,11 @@ client-analysis-fields-own = { $count ->
 
 ## What is wrong with a value typed into the analyzer's form (AnalyzerSettings.parse*); $min and $max
 ## are the bounds of a whole number
-client-analyzer-input-word-file = Write the word list file's path after @.
-client-analyzer-input-stem-file = Write the dictionary file's path after @.
-client-analyzer-input-stem-pair = Write each override as word=stem.
-client-analyzer-input-whole-number = Write a whole number from { $min } to { $max }.
-client-analyzer-input-shingle-size = Write the size as min-max, such as 2-3, both at least 2.
+client-analyzer-input-word-file = Enter the word list file's path after @.
+client-analyzer-input-stem-file = Enter the dictionary file's path after @.
+client-analyzer-input-stem-pair = Enter each override as word=stem.
+client-analyzer-input-whole-number = Enter a whole number from { $min } to { $max }.
+client-analyzer-input-shingle-size = Enter the size as min-max, such as 2-3, both at least 2.
 
 ## A list sorted whole in the client (ADR 0170).
 

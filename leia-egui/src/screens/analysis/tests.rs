@@ -309,7 +309,7 @@ fn the_texts_are_parsed_into_the_draft() {
     form::set_text(&mut form, "stem_override", "mice");
     assert_eq!(
         form.analyzer(tr).unwrap_err(),
-        "Write each override as word=stem."
+        "Enter each override as word=stem."
     );
 }
 

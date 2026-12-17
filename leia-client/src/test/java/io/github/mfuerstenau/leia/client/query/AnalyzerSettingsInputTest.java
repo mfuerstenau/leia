@@ -21,7 +21,7 @@ class AnalyzerSettingsInputTest {
         InvalidInput error = invalid(() -> AnalyzerSettings.parseWordSet(" @ "));
 
         assertThat(error.words().key()).isEqualTo("client-analyzer-input-word-file");
-        assertThat(error.getMessage()).isEqualTo("Write the word list file's path after @.");
+        assertThat(error.getMessage()).isEqualTo("Enter the word list file's path after @.");
     }
 
     @Test
@@ -34,7 +34,7 @@ class AnalyzerSettingsInputTest {
         InvalidInput error = invalid(() -> AnalyzerSettings.parseStemDictionary("running=run, walking"));
 
         assertThat(error.words().key()).isEqualTo("client-analyzer-input-stem-pair");
-        assertThat(error.getMessage()).isEqualTo("Write each override as word=stem.");
+        assertThat(error.getMessage()).isEqualTo("Enter each override as word=stem.");
     }
 
     @Test
@@ -44,7 +44,7 @@ class AnalyzerSettingsInputTest {
         assertThat(error.words().key()).isEqualTo("client-analyzer-input-whole-number");
         assertThat(error.words().args().stream().map(MessageArg::value).toList())
                 .isEqualTo(List.of("1", "10000"));
-        assertThat(error.getMessage()).isEqualTo("Write a whole number from 1 to 10,000.");
+        assertThat(error.getMessage()).isEqualTo("Enter a whole number from 1 to 10,000.");
         assertThat(invalid(() -> AnalyzerSettings.parseNumber("x", 1, 3))
                         .words()
                         .key())
