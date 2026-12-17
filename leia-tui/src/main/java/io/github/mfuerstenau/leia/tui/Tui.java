@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.client.update.Updates;
 import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
@@ -106,6 +107,7 @@ public final class Tui {
             Backend backend,
             LeiaLog.Opened log,
             @Nullable RuntimeService runtimes,
+            Updates updates,
             Instant started) {}
 
     /** The bundled themes and the user's own of {@code platform}'s config folders (ADR 0096, ADR 0122). */
@@ -175,7 +177,8 @@ public final class Tui {
                 backend,
                 new AppBackend.Services(history, start.runtimes(), start.directory())
                         .withLog(start.log().buffer())
-                        .withLanguages(start.language().store()))) {
+                        .withLanguages(start.language().store())
+                        .withUpdates(start.updates()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }
@@ -217,6 +220,8 @@ public final class Tui {
                 }
                 // The analysis screen needs no index, and its session outlives each (ADR 0144).
                 runner.dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
+                // Asks once whether to look for a newer release at start (ADR 0171).
+                runner.dispatch(Session.perform(new Action.LoadUpdateCheck()));
                 if (open != null) {
                     runner.dispatch(Session.perform(open));
                 }

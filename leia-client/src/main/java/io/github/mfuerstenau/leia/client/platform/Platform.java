@@ -264,6 +264,20 @@ public record Platform(
     }
 
     /**
+     * Where the update check's choice may be (ADR 0171), {@code update-check} in each config folder,
+     * the user's before the system's, so that an administrator can set a default; the first that
+     * holds one counts.
+     */
+    public List<Path> updateCheckFiles() {
+        return configReadDirs().stream().map(dir -> dir.resolve("update-check")).toList();
+    }
+
+    /** Where the update check's choice is saved: {@code update-check} in the {@linkplain #configWriteDir() config folder}. */
+    public Optional<Path> updateCheckWriteFile() {
+        return configWriteDir().map(dir -> dir.resolve("update-check"));
+    }
+
+    /**
      * The user's mirrors of Maven Central (ADR 0124), {@code mirrors} in the first config folder,
      * user's or system's, that has one, so that an administrator can name the company's. Its mirrors
      * run no code, and every jar from them is checked against its SHA-256. Empty if none has.

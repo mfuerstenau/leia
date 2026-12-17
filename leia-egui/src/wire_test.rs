@@ -2924,3 +2924,49 @@ fn a_host_s_key_not_trusted_fails_with_ssh_s_lines() {
     assert_eq!(failed.lines, ["Host key verification failed."]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+#[ignore = "needs LEIA, a built leia"]
+fn the_update_check_is_asked_once_and_saved_without_a_request() {
+    use crate::methods::{GetUpdateCheck, SetUpdateCheck};
+    use crate::protocol::{GetUpdateCheckParams, SetUpdateCheckParams, UpdateCheckChoice};
+
+    // A home of its own, as for the languages, and no URL to ask: no request leaves (ADR 0171).
+    let home = std::env::temp_dir().join(format!("leia-egui-updates-{}", std::process::id()));
+    let config = home.join("config");
+    let none = home.join("none");
+    std::fs::create_dir_all(&config).unwrap();
+    let options = format!("-Duser.home={} -Dleia.update.url=", home.display());
+    let client = Client::spawn_with(
+        &leia(),
+        &[
+            ("LEIA_OPTS", options.as_str()),
+            ("HOME", home.to_str().unwrap()),
+            ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+            ("XDG_CONFIG_DIRS", none.to_str().unwrap()),
+        ],
+        || {},
+    )
+    .unwrap();
+
+    let unset = client
+        .call::<GetUpdateCheck>(GetUpdateCheckParams {})
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(unset.choice, UpdateCheckChoice::Unset);
+    assert!(unset.can_save);
+    assert!(unset.newer.is_none());
+
+    let on = client
+        .call::<SetUpdateCheck>(SetUpdateCheckParams { enabled: true })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(on.choice, UpdateCheckChoice::On);
+    assert_eq!(
+        std::fs::read_to_string(config.join("leia/update-check")).unwrap(),
+        "yes\n"
+    );
+    assert!(client.updates_found().is_empty());
+    drop(client);
+    let _ = std::fs::remove_dir_all(&home);
+}

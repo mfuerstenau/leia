@@ -249,6 +249,10 @@ shots() {
 
     # The rest of the shell (SH-1, SH-5, EX-1, EX-2)
     shot about --screen overview "${demo[@]}" "${light[@]}" --press f1
+    # The update check (ADR 0171): asked on the first start; a newer release from a fake GitHub.
+    shot update-ask --screen open
+    shot update-found --screen overview "${demo[@]}"
+    shot update-found-about --screen overview "${demo[@]}" --press f1
     shot about-notices --screen overview "${demo[@]}" "${light[@]}" --press f1 --press tab --press tab \
         --press tab --press enter
     shot log --screen log "${demo[@]}" "${light[@]}"
@@ -295,13 +299,37 @@ shots() {
 # What a shot finds in the home besides what every shot finds.
 prepare() {
     rm -rf "$HOME"/indexes/*-lucene10
+    # Answered, so that no shot asks, and asks GitHub nothing, but those of the update check.
+    mkdir -p "$HOME/.config/leia"
+    echo no > "$HOME/.config/leia/update-check"
+    opts=
     case $1 in
+        update-ask) rm -f "$HOME/.config/leia/update-check" ;;
+        update-found*)
+            echo yes > "$HOME/.config/leia/update-check"
+            opts="-Dleia.update.url=http://127.0.0.1:$(fake_github)/latest"
+            ;;
         export-terms-done) rm -f "$HOME/exports/id.txt" ;;
         export-terms-overwrite) echo "id" > "$HOME/exports/id.txt" ;;
     esac
 }
 
 # --- Inside the namespace ---------------------------------------------------------------------------
+
+# A fake GitHub on the loopback with a release newer than any leia (ADR 0171), started once; answers
+# its port.
+fake_github() {
+    if [[ -z ${github_port:-} ]]; then
+        local dir=$HOME/.fake-github
+        mkdir -p "$dir"
+        echo '{"tag_name":"release/v9.9.0","html_url":"https://github.com/mfuerstenau/leia/releases/tag/release/v9.9.0"}' \
+            > "$dir/latest"
+        github_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+        python3 -m http.server --bind 127.0.0.1 --directory "$dir" "$github_port" > /dev/null 2>&1 &
+        sleep 0.5
+    fi
+    echo "$github_port"
+}
 
 shot() {
     local slug=$1
@@ -320,7 +348,7 @@ shot() {
     prepare "$slug"
     printf '%s\n' "${history[@]}" > "$HOME/.local/state/leia/history"
     echo "egui-$slug.png" >&2
-    if ! timeout 120 "$HOME/leia/leia-gui" --screenshot "$out/egui-$slug.png" "$@" \
+    if ! LEIA_OPTS="$LEIA_OPTS${opts:+ $opts}" timeout 120 "$HOME/leia/leia-gui" --screenshot "$out/egui-$slug.png" "$@" \
         ${SHOT_LANG:+--lang "$SHOT_LANG"} > "$out/$slug.log" 2>&1; then
         echo "  failed, see $out/$slug.log" >&2
         failed+=("$slug")

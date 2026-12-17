@@ -19,6 +19,7 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeDownload;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.client.update.Updates;
 import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
 import io.github.mfuerstenau.leia.i18n.Locales;
@@ -442,6 +443,8 @@ public final class Main {
                             new AppBackend.Services(History.of(platform), runtimeService(platform))
                                     .withLog(log.buffer())
                                     .withLanguages(LanguageStore.of(platform))
+                                    // The frontend asks once whether to check (ADR 0171).
+                                    .withUpdates(Updates.of(platform))
                                     // A frontend on another machine fetches its exports from here (ADR 0158).
                                     .withExports(platform.cacheDir()
                                             .map(dir -> dir.resolve("exports"))
@@ -620,6 +623,8 @@ public final class Main {
                         backend,
                         leiaLog,
                         runtimes,
+                        // The TUI asks once whether to check, and checks at start if so (ADR 0171).
+                        Updates.of(platform),
                         started),
                 out,
                 err);

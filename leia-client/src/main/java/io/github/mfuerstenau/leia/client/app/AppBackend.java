@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.client.update.Updates;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -71,6 +72,7 @@ public final class AppBackend implements Backend, AutoCloseable {
      * @param exports the folder that an export streamed to a frontend on another machine is written
      *     to before it reads it (ADR 0158), in leia's cache folder; null if there is none, so that no
      *     export can be streamed
+     * @param updates the update check's choice and the check itself (ADR 0171)
      */
     public record Services(
             History history,
@@ -80,7 +82,8 @@ public final class AppBackend implements Backend, AutoCloseable {
             DirectoryImpl directory,
             LogBuffer log,
             LanguageStore languages,
-            @Nullable Path exports) {
+            @Nullable Path exports,
+            Updates updates) {
 
         /** With a buffer that nothing logs to, and the bundled languages alone. */
         public Services(
@@ -89,7 +92,16 @@ public final class AppBackend implements Backend, AutoCloseable {
                 @Nullable Path home,
                 Path cwd,
                 DirectoryImpl directory) {
-            this(history, runtimes, home, cwd, directory, LogBuffer.detached(), LanguageStore.none(), null);
+            this(
+                    history,
+                    runtimes,
+                    home,
+                    cwd,
+                    directory,
+                    LogBuffer.detached(),
+                    LanguageStore.none(),
+                    null,
+                    Updates.none());
         }
 
         /** With {@link DirectoryImpl#FS}. */
@@ -114,17 +126,22 @@ public final class AppBackend implements Backend, AutoCloseable {
 
         /** These, with the log windows showing the records of {@code log}. */
         public Services withLog(LogBuffer log) {
-            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports, updates);
         }
 
         /** These, with the languages and the language saved of {@code languages}. */
         public Services withLanguages(LanguageStore languages) {
-            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports, updates);
         }
 
         /** These, with the exports streamed written to {@code exports} first (ADR 0158). */
         public Services withExports(@Nullable Path exports) {
-            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports, updates);
+        }
+
+        /** These, with the update check of {@code updates} (ADR 0171). */
+        public Services withUpdates(Updates updates) {
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports, updates);
         }
 
         /** The home of the user that runs the process; null if not known. */
@@ -140,6 +157,7 @@ public final class AppBackend implements Backend, AutoCloseable {
     private final OpenedIndex opened;
     private final ClientThread thread;
     private final Sessions sessions;
+    private final UpdateHandler updates;
 
     /**
      * The last call that went on to the server, once this backend has taken its reply: the server
@@ -189,6 +207,8 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new RuntimesHandler(sessions).handlers());
         all.addAll(new OpenWindowHandler(sessions).handlers());
         all.addAll(new LogWindowHandler(sessions).handlers());
+        this.updates = new UpdateHandler(services.updates(), server, thread);
+        all.addAll(updates.handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -207,6 +227,7 @@ public final class AppBackend implements Backend, AutoCloseable {
             thread.close();
             throw new IllegalStateException("No handler for " + unhandled);
         }
+        updates.start();
     }
 
     /** The client's methods for {@code services}, over the server's {@code server}. */
@@ -256,6 +277,7 @@ public final class AppBackend implements Backend, AutoCloseable {
      */
     public void listen(NotificationSink sink) {
         sessions.listen(sink);
+        updates.listen(sink);
     }
 
     @Override

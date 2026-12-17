@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.protocol.app;
 
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateFound;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +22,14 @@ public final class AppNotifications {
     public static final RpcNotification<SessionChanged> SESSION_CHANGED =
             new RpcNotification<>("sessionChanged", SessionChanged.class);
 
-    public static final List<RpcNotification<?>> ALL = List.of(SESSION_CHANGED);
+    /**
+     * The check at start found a release newer than the leia that runs (ADR 0171). Sent once per
+     * run, never for a check that failed.
+     */
+    public static final RpcNotification<UpdateFound> UPDATE_FOUND =
+            new RpcNotification<>("updateFound", UpdateFound.class);
+
+    public static final List<RpcNotification<?>> ALL = List.of(SESSION_CHANGED, UPDATE_FOUND);
 
     private AppNotifications() {}
 

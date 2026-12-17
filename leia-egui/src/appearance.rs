@@ -27,6 +27,8 @@ pub struct Changed {
     pub look: bool,
     /// The language chosen, which leia saves.
     pub language: Option<Lang>,
+    /// The update check at start turned on or off, which leia saves (ADR 0171).
+    pub update_check: Option<bool>,
 }
 
 /// Draws the button and, while open, its popup; answers what changed.
@@ -35,6 +37,7 @@ pub fn button(
     settings: &mut Settings,
     reduced_by_flag: bool,
     language: &Language,
+    update_check: Option<bool>,
 ) -> Changed {
     let tr = &crate::words::tr(ui.ctx());
     let response =
@@ -42,6 +45,7 @@ pub fn button(
     keys::cap(&response, "T");
     let mut changed = false;
     let mut chosen = None;
+    let mut checked = None;
     egui::Popup::from_toggle_button_response(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
@@ -138,11 +142,26 @@ pub fn button(
                     theme::rule(ui);
                     ui.add_space(8.0);
                     changed |= renderer_choice(ui, tr, settings);
+                    // leia's choice, not the GUI's: unknown until leia answered (ADR 0171).
+                    if let Some(on) = update_check {
+                        ui.add_space(8.0);
+                        theme::rule(ui);
+                        ui.add_space(8.0);
+                        layout::hbox(ui, 10.0, |ui| {
+                            let switch = theme::switch(ui, on);
+                            let caption =
+                                theme::role(ui, Role::Body, tr.t("gui-update-appearance"));
+                            if switch.clicked() || caption.interact(Sense::CLICK).clicked() {
+                                checked = Some(!on);
+                            }
+                        });
+                    }
                 });
         });
     Changed {
         look: changed,
         language: chosen,
+        update_check: checked,
     }
 }
 

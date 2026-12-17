@@ -65,6 +65,9 @@ sealed interface Notice {
     /** {@code N} on the start screen switched to the language of the words now held (ADR 0155 §9). */
     record LanguageChanged() implements Notice {}
 
+    /** {@code U} on the start screen turned the update check at start on or off (ADR 0171). */
+    record UpdateCheckChanged(boolean on) implements Notice {}
+
     /** The scan of the stored fields failed (ADR 0113). */
     record StoredFieldsFailed(String error) implements Notice {}
 
@@ -130,6 +133,8 @@ sealed interface Notice {
                 Line.styled(
                         words.t("tui-notice-stored-fields-failed", Arg.text("error", failed.error())),
                         Palette.current().error());
+            case UpdateCheckChanged changed ->
+                Line.from(words.t(changed.on() ? "tui-notice-update-check-on" : "tui-notice-update-check-off"));
             case LanguageChanged _ ->
                 Line.from(words.t(
                         "tui-notice-language", Arg.text("language", words.tr().languageName())));
@@ -153,6 +158,7 @@ sealed interface Notice {
                 || this instanceof LanguageUnknown
                 || this instanceof LanguagesLeftOut
                 || this instanceof LanguageChanged
+                || this instanceof UpdateCheckChanged
                 || this instanceof StoredFieldsFailed;
     }
 }

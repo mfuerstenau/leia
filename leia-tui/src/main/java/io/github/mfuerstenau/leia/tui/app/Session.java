@@ -115,6 +115,9 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.app.update.GetUpdateCheckParams;
+import io.github.mfuerstenau.leia.protocol.app.update.SetUpdateCheckParams;
+import io.github.mfuerstenau.leia.protocol.app.update.UpdateFound;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
@@ -194,6 +197,9 @@ public final class Session {
                 if (notification.equals(AppNotifications.SESSION_CHANGED)) {
                     SessionChanged change = (SessionChanged) params;
                     reply(runner, app -> app.sessionChanged(change));
+                } else if (notification.equals(AppNotifications.UPDATE_FOUND)) {
+                    UpdateFound found = (UpdateFound) params;
+                    reply(runner, changing(app -> app.updateFound(found.update())));
                 }
             }
         });
@@ -619,6 +625,19 @@ public final class Session {
                                 LOG.log(Level.WARNING, "Cannot save the language " + save.code(), error);
                             }
                         });
+            case Action.LoadUpdateCheck _ ->
+                // No error shows: the update check is a convenience (ADR 0171).
+                complete(
+                        backend.call(AppMethods.GET_UPDATE_CHECK, new GetUpdateCheckParams()),
+                        runner,
+                        result -> changing(app -> app.updateCheckLoaded(result, true)),
+                        message -> changing(_ -> LOG.fine(() -> "No update check: " + message)));
+            case Action.SetUpdateCheck set ->
+                complete(
+                        backend.call(AppMethods.SET_UPDATE_CHECK, new SetUpdateCheckParams(set.enabled())),
+                        runner,
+                        result -> changing(app -> app.updateCheckLoaded(result, false)),
+                        message -> changing(_ -> LOG.warning(() -> "The update check can't be saved: " + message)));
             case Action.StartRuntimesWindow _ ->
                 startCall(
                         backend.call(AppMethods.START_RUNTIMES_WINDOW, new StartRuntimesWindowParams()),

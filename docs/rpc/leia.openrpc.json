@@ -2054,6 +2054,44 @@
       "x-leia-side": "client"
     },
     {
+      "name": "getUpdateCheck",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "UpdateCheckResult",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateCheckResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetUpdateCheckParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setUpdateCheck",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "enabled",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "UpdateCheckResult",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateCheckResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SetUpdateCheckParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "formatValues",
       "paramStructure": "by-name",
       "params": [
@@ -7137,6 +7175,13 @@
       "name": "sessionChanged",
       "params": {
         "$ref": "#/components/schemas/SessionChanged"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "updateFound",
+      "params": {
+        "$ref": "#/components/schemas/UpdateFound"
       },
       "x-leia-side": "client"
     }
@@ -12832,6 +12877,11 @@
         ],
         "additionalProperties": false
       },
+      "GetUpdateCheckParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
       "HighlightOptions": {
         "type": "object",
         "properties": {
@@ -18014,6 +18064,18 @@
         },
         "additionalProperties": false
       },
+      "SetUpdateCheckParams": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
       "Shingles": {
         "type": "object",
         "properties": {
@@ -20206,6 +20268,61 @@
           "PART",
           "FOLDER"
         ]
+      },
+      "UpdateCheckChoice": {
+        "type": "string",
+        "enum": [
+          "UNSET",
+          "ON",
+          "OFF"
+        ]
+      },
+      "UpdateCheckResult": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/UpdateCheckChoice"
+          },
+          "canSave": {
+            "type": "boolean"
+          },
+          "newer": {
+            "$ref": "#/components/schemas/UpdateInfo"
+          }
+        },
+        "required": [
+          "choice",
+          "canSave"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateFound": {
+        "type": "object",
+        "properties": {
+          "update": {
+            "$ref": "#/components/schemas/UpdateInfo"
+          }
+        },
+        "required": [
+          "update"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "url"
+        ],
+        "additionalProperties": false
       },
       "UseMirrorParams": {
         "type": "object",
