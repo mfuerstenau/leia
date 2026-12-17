@@ -276,7 +276,7 @@ common-sum-doc-freq = Σ Doc-Freq
 common-sum-term-freq = Σ Term-Freq.
 common-count-indexes = { $count ->
     [one] { $count } Index
-   *[other] { $count } Indizes
+   *[other] { $count } Indexe
 }
 common-count-runtimes = { $count ->
     [one] { $count } Runtime
@@ -439,7 +439,7 @@ common-search-nothing-missed = Approximative Suche fand alle exakt nächsten Dok
 common-search-missed-doc = #{ $rank } Doc { $doc }
 common-search-explaining = Wird erklärt…
 common-search-explain-hit = Treffer { $rank } der Suche.
-common-search-explain-no-match = Kein Treffer: passt nicht zur Abfrage.
+common-search-explain-no-match = Kein Treffer: passt nicht zur Query.
 common-search-explain-beyond = Passt, aber nicht unter den geladenen Treffern.
 ## Warum ein Dokument nicht trifft (SE-15, ADR 0162): die Überschrift und die Suche, solange sie läuft.
 common-search-why = Warum nicht

@@ -22,7 +22,7 @@ gui-appearance-renderer-auto = Automatisch
 gui-appearance-renderer-in-use = Aktiv: { $backend } · { $adapter }
 gui-appearance-renderer-next-start = Gilt ab nächstem Start.
 gui-appearance-file-dialog = Dateidialog
-gui-appearance-file-dialog-system = Des Systems
+gui-appearance-file-dialog-system = System
 gui-appearance-file-dialog-leia = leias eigener
 gui-appearance-file-dialog-remote = Läuft leia auf einem anderen Rechner, listet leias eigener ihn.
 gui-appearance-file-dialog-none = Kein Dateidialog auf diesem Desktop: xdg-desktop-portal mit Backend, etwa xdg-desktop-portal-gtk, oder zenity installieren.
@@ -181,7 +181,7 @@ gui-jobs-ended = { $count ->
 gui-jobs-heading-running = LAUFEND
 gui-jobs-heading-ended = BEENDET
 gui-split-drag = Ziehen oder { $keys }, um die Teilung zu verschieben
-gui-table-loading-more = Lade weitere…
+gui-table-loading-more = Weitere werden geladen…
 gui-table-copy-row = Zeile kopieren
 gui-table-sort-by = Nach { $column } sortieren
 gui-table-sorting = Sortieren: { $loaded } geladen
@@ -308,7 +308,7 @@ gui-action-clear = Leeren
 gui-action-clear-all = Alle leeren
 gui-open-title = Index öffnen
 gui-open-subtitle = Nur lesend: leia schreibt nie in einen Index.
-gui-open-the-index = Der Index
+gui-open-the-index = Index
 gui-open-closed-badge = Geschlossen
 gui-open-closed = { $path }: Bildschirme und Jobs beendet.
 gui-open-not-started = Öffnen-Fenster nicht gestartet
@@ -381,7 +381,7 @@ gui-runtimes-jar-cancelled = abgebrochen
 gui-runtimes-retry = Erneut versuchen
 gui-runtimes-retry-from = Erneut von { $mirror }
 gui-runtimes-skip = { $folder } überspringen
-gui-runtimes-stop-install = Installation beenden
+gui-runtimes-stop-install = Installation abbrechen
 gui-runtimes-retry-title = Download fehlgeschlagen
 gui-runtimes-retry-body = { $jar } von { $mirror } fehlgeschlagen: { $reason }. Anderen Mirror versuchen, { $folder } überspringen oder abbrechen.
 gui-runtimes-reopen = Index neu öffnen, um ihn mit der neuen Runtime zu lesen.
@@ -400,7 +400,7 @@ gui-jars-chain-restart-title = { $folder } wartet auf einen Neustart
 gui-jars-chain-restart-body = Nach dem Laden von Jars installiert: lädt beim Neustart von leia.
 gui-jars-list-failed = Auflisten der Jars fehlgeschlagen
 gui-jars-add = Jars hinzufügen
-gui-jars-adding = Füge hinzu…
+gui-jars-adding = Wird hinzugefügt…
 gui-jars-add-button = Hinzufügen
 gui-jars-path-example = ~/leia-jars/…
 gui-jars-pick-title = Jar hinzufügen
@@ -481,7 +481,7 @@ gui-remote-key-browse = Schlüsseldatei wählen
 gui-remote-key-filter = alle Dateien
 gui-remote-verbose = Ausführliches ssh (-v): Debug-Zeilen ins Log
 gui-remote-connect = Verbinden
-gui-remote-connecting = Verbinde mit { $host }… { $seconds } s
+gui-remote-connecting = Verbindung zu { $host }… { $seconds } s
 gui-remote-open-log = Log öffnen
 gui-remote-cancelled = Verbindung zu { $host } abgebrochen.
 gui-remote-problem-empty = Host angeben.
@@ -493,7 +493,7 @@ gui-remote-ssh-status = ssh beendet: { $status }
 gui-remote-hint-no-ssh = ssh nicht startbar. OpenSSH-Client installieren oder Programm mit --ssh oder LEIA_GUI_SSH angeben.
 gui-remote-hint-host-key-changed = Schlüssel des Hosts geändert, seit ssh ihn zuletzt sah. Mit dem Admin des Hosts prüfen, dann alten Schlüssel mit { $command } entfernen und neu verbinden.
 gui-remote-hint-host-key-refused = Schlüssel des Hosts nicht vertraut, daher keine Verbindung.
-gui-remote-hint-denied = Kein Schlüssel und kein Passwort angenommen. Benutzer prüfen, Schlüsseldatei angeben, Schlüssel dem Agenten geben oder Passwörter auf dem Host erlauben.
+gui-remote-hint-denied = Kein Schlüssel und kein Passwort angenommen. Benutzernamen prüfen, Schlüsseldatei angeben, Schlüssel dem Agenten geben oder Passwörter auf dem Host erlauben.
 gui-remote-hint-unresolved = Hostname unbekannt. Namen oder Alias in ~/.ssh/config prüfen.
 gui-remote-hint-unreachable = Host nicht erreichbar: sshd, Port und Netz dazwischen prüfen.
 gui-remote-hint-no-leia = Befehl auf dem Host nicht gefunden. Pfad des leia-Skripts dort angeben, etwa ~/leia/leia.
@@ -659,7 +659,7 @@ gui-check-mark-some = Einige Segmente markiert
 gui-check-mark-all-marked = Markiert
 
 ## Die Commits (CO-1 bis CO-3). $file ist eine segments_N, $segment der Name eines Segments; Generationen,
-## Versionen und Dokument-Ids sind Daten.
+## Versionen und Dokument-IDs sind Daten.
 
 gui-commits-description = Commits des Index und ihre Segmente.
 gui-commits-read-again-tip = Commits dieses Indexverzeichnisses neu lesen
@@ -684,7 +684,7 @@ gui-commits-merge-summary = { $count ->
     }
 gui-commits-merge-summary-tip = Was die Segmente nahelegen, in den Details des Commits
 gui-commits-segments-span = { $count } · Dokumente 0–{ $last }
-gui-commits-the-commit = Der Commit
+gui-commits-the-commit = Commit
 gui-commits-cannot-read = { $file } nicht lesbar
 gui-commits-docs-deleted = { $docs } · { $deleted } gelöscht
 gui-commits-reader-opened = geöffneter Commit
@@ -697,7 +697,7 @@ gui-commits-blocks = Blöcke
 gui-commits-generations = Generationen
 gui-commits-generations-value = Löschungen { $deletes } · Field Infos { $field-infos } · DocValues { $doc-values }
 gui-commits-overlays = Overlays
-gui-commits-id = Id
+gui-commits-id = ID
 gui-commits-files-size-unknown = { $count } · Größe unbekannt
 
 ## Die Übersicht (OV-1 bis OV-4). $field ist der Name eines Feldes, $term ein Term, die Anzahlen sind
@@ -792,7 +792,7 @@ gui-overview-no-live = Kein Live-Dokument mit einem Term in { $field }.
 
 gui-terms-point-tree = Point-Baum
 
-## Die Terms (TE-1 bis TE-7). $term ist ein Term, $field der Name eines Feldes; die Id eines Dokuments
+## Die Terms (TE-1 bis TE-7). $term ist ein Term, $field der Name eines Feldes; die ID eines Dokuments
 ## ist eine Zahl, die die Sprache gruppiert, eine Ordinalzahl, eine Ebene und die Nummer eines Segments sind Daten.
 
 gui-terms-description = Terms, Points, Graphen und DocValues der Felder.
@@ -882,7 +882,7 @@ gui-terms-dv-unlisted-body = Nur sortierte DocValues listen ihre Werte geordnet.
 gui-terms-dv-search-tip = Dokumente mit „{ $value }“ in den DocValues von { $field }, in der Suche ({ $key })
 gui-terms-dv-read-failed = Lesen der DocValues fehlgeschlagen
 gui-terms-dv-none-from = Kein Wert von { $field } bei oder nach „{ $value }“.
-gui-terms-dv-none = { $field } ohne DocValues in lebenden Dokumenten.
+gui-terms-dv-none = { $field } ohne DocValues in Live-Dokumenten.
 gui-terms-dv-count-values = { $count ->
     [one] { $count } Wert
    *[other] { $count } Werte
@@ -940,7 +940,7 @@ gui-documents-before = Dokument davor ({ $key })
 gui-documents-next = Nächstes Dokument ({ $key })
 gui-documents-filter-before = Filtertreffer davor ({ $key })
 gui-documents-filter-next = Nächster Filtertreffer ({ $key })
-gui-documents-go-to = Gehe zu
+gui-documents-go-to = Wechseln zu
 gui-documents-go-to-tip = Dokument nach Nummer ({ $key })
 gui-documents-segment-before = Segment davor ({ $key })
 gui-documents-segment-next = Nächstes Segment ({ $key })
@@ -952,7 +952,7 @@ gui-documents-matches-in = { $count ->
    *[other] Treffer in { $count } Feldern
 }
 gui-documents-no-matches = ohne Treffer zum Markieren
-gui-documents-search-hit = Ein Suchtreffer
+gui-documents-search-hit = Suchtreffer
 gui-documents-hit = Dokument { $index } von { $count } mit dem Term
 gui-documents-hit-other = Dokument { $index } von { $count } des Terms ist { $doc }; dies ist ein anderes
 gui-documents-building = wird gebaut…
@@ -1048,7 +1048,7 @@ gui-analysis-no-analysis-body = Runtime installieren, um zu analysieren: Standar
 gui-analysis-no-reason = ohne angegebenen Grund
 gui-analysis-list-failed = Auflisten der Komponenten fehlgeschlagen
 gui-analysis-cannot-analyze = Analyse nicht möglich
-gui-analysis-empty-title = Einen Text analysieren
+gui-analysis-empty-title = Text analysieren
 gui-analysis-empty-body = Text eingeben und analysieren: jeder Schritt des Analyzers mit seinen Tokens.
 gui-analysis-for = Für
 gui-analysis-any-field = Beliebiges Feld
@@ -1109,11 +1109,11 @@ gui-stop-words-clear-tip = Ohne sie analysieren
 gui-analyzer-add-char-filter = + Char-Filter
 gui-analyzer-add-token-filter = + Token-Filter
 gui-analyzer-the-default = den Standard-Analyzer
-gui-analyzer-the-token-length = Die Tokenlänge
+gui-analyzer-the-token-length = Tokenlänge
 gui-analyzer-the-smallest-shingle = Kleinster Shingle
 gui-analyzer-the-largest-shingle = Größter Shingle
 gui-analyzer-shingle-order = Kleinster Shingle darf nicht größer als der größte sein.
-gui-analyzer-the-token-limit = Das Token-Limit
+gui-analyzer-the-token-limit = Token-Limit
 gui-analyzer-at-least = { $what }: ganze Zahl ab { $min } angeben.
 gui-analyzer-from-to = { $what }: ganze Zahl von { $min } bis { $max } angeben.
 gui-analyzer-try = Ausprobieren
@@ -1189,14 +1189,14 @@ gui-search-hint-standard = Query, auch Points: { $example }
 gui-search-hint-term = Term, wie er ist: nichts analysiert oder geteilt
 gui-search-hint-doc-values = Wert, mehrere, Bereich oder Präfix: { $example }
 gui-search-hint-knn = Dokument-ID oder Vektor in Klammern: { $example }
-gui-search-hint-like = Eine Dokument-Id
+gui-search-hint-like = Dokument-ID
 gui-search-hint-like-text = Text, zu dem ähnliche Dokumente gesucht werden
 gui-search-hint-regex = Regulärer Ausdruck von Java: { $example }
 gui-search-help-classic = Klassische Syntax: { $example }. Das gewählte Feld ist das Standardfeld.
 gui-search-help-standard = Klassische Syntax plus Point-Felder: { $example }. Ein Point-Feld braucht den Typ seiner Werte, den der Parser setzt.
 gui-search-help-term = Term des Feldes, wie er ist: nichts analysiert oder geteilt.
 gui-search-help-doc-values = Wert, mehrere, Bereich oder Präfix: { $example }. Ein Dokument trifft, wenn einer seiner Werte trifft; jeder Wert des Feldes wird gelesen.
-gui-search-help-knn = Die Dokumente, deren Vektoren einem Ziel am nächsten sind: Die Id eines Dokuments nimmt seinen Vektor, ein Vektor in Klammern hat die Dimension des Feldes. k ist, wie viele der Graph findet; Exakt bewertet stattdessen jedes Dokument. „Recall prüfen“ vergleicht beides.
+gui-search-help-knn = Die Dokumente, deren Vektoren einem Ziel am nächsten sind: Die ID eines Dokuments nimmt seinen Vektor, ein Vektor in Klammern hat die Dimension des Feldes. k ist, wie viele der Graph findet; Exakt bewertet stattdessen jedes Dokument. „Recall prüfen“ vergleicht beides.
 gui-search-help-like = Dokumente wie eines: Seine Terms kommen aus dem Term Vector jedes Feldes, sonst aus seinen Stored Values, analysiert mit dem Analyzer der Analyse. Die Einstellungen wählen die Felder und die Grenzen.
 gui-search-help-like-text = Dokumente wie ein Text: Jedes gewählte Feld analysiert ihn mit dem Analyzer der Analyse, und die besten Terms aller Felder bilden die Query.
 gui-search-help-regex = Gesucht überall in jedem Stored Value, ob Text oder UTF-8-Binärwert: { $example }. Liest jedes Dokument; { $key } bricht den Scan ab.
@@ -1236,7 +1236,7 @@ gui-search-docs-searched = { $count ->
 }
 gui-search-scanning = Stored Values werden gescannt
 gui-search-scan-progress = { $done } von { $count } Dokumenten · { $values } Werte
-gui-search-empty-title = Den Index durchsuchen
+gui-search-empty-title = Index durchsuchen
 gui-search-failed = Suche fehlgeschlagen
 gui-search-no-match = Kein Dokument trifft
 gui-search-no-match-body = { $query }: { $total } in { $ms } ms.
@@ -1317,7 +1317,7 @@ gui-search-read = Gelesen
 gui-search-matched = Getroffen
 gui-search-took = Dauer
 gui-search-ms = { $ms } ms
-gui-search-timed-out = Abgebrochen
+gui-search-timed-out = Zeitüberschreitung
 gui-search-too-slow = { $count ->
     [one] { $count } Wert, zu langsam zum Prüfen
    *[other] { $count } Werte, zu langsam zum Prüfen
@@ -1327,7 +1327,7 @@ gui-search-recall-sample = k { $k } · { $count } Ziele
 gui-search-recall-line = k { $k } · das Ziel der Zeile
 gui-search-recall-check = Recall-Prüfung
 gui-search-targets-of = { $done } von { $count } Zielen
-gui-search-recall-stopped = Beendet.
+gui-search-recall-stopped = Abgebrochen.
 gui-search-missed = { $count ->
     [0] keines der exakt nächsten verfehlt
     [one] { $count } der exakt nächsten verfehlt

@@ -28,7 +28,7 @@ client-error-doc-not-found = Dokument nicht gefunden
 client-error-term-not-found = Term nicht gefunden
 client-error-value-not-found = Wert nicht gefunden
 client-error-commit-not-found = Commit nicht gefunden
-client-error-invalid-query = Abfrage nicht ausführbar
+client-error-invalid-query = Query nicht ausführbar
 client-error-invalid-analyzer = Analyzer kann nicht erstellt werden
 client-error-missing-codec = Codec dieses Index nicht geladen
 client-error-no-reader = Index ohne Reader geöffnet
@@ -46,16 +46,16 @@ client-path-invalid = Kein Pfad: { $reason }
 ## Die Kopie eines Index (ADR 0134), im Fenster des Konverters und mit --convert.
 client-convert-starting = Kopie beginnt…
 client-convert-no-target = Keine geladene Runtime kann diesen Index schreiben
-client-convert-stopped = Angehalten, Kopie entfernt.
-client-convert-written-before-stop = Kopie schon vor dem Anhalten geschrieben: { $path }.
-client-convert-reopened = Index neu geöffnet, Kopie angehalten und entfernt.
+client-convert-stopped = Abgebrochen, Kopie entfernt.
+client-convert-written-before-stop = Kopie schon vor dem Abbrechen geschrieben: { $path }.
+client-convert-reopened = Index neu geöffnet, Kopie abgebrochen und entfernt.
 client-convert-plan-summary =
     { $documents ->
         [one] { $documents } Dokument
        *[other] { $documents } Dokumente
     } in { $segments ->
         [one] { $segments } Segment
-       *[other] { $segments } Segmente
+       *[other] { $segments } Segmenten
     }{ $deleted ->
         [0] { "" }
         [one] ; { $deleted } gelöschtes entfällt
@@ -195,11 +195,11 @@ client-convert-written =
        *[other] { $documents } Dokumente
     } in { $segments ->
         [one] { $segments } Segment
-       *[other] { $segments } Segmente
+       *[other] { $segments } Segmenten
     } mit Lucene { $lucene } nach { $path } geschrieben
 
 ## Der Export der Terms eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
-client-export-reopened = Index neu geöffnet, Export angehalten.
+client-export-reopened = Index neu geöffnet, Export abgebrochen.
 client-export-failed = Export fehlgeschlagen
 client-export-stream-no-folder = Kein Cache-Ordner für den Export vor dem Abholen
 client-export-stream-failed = Export vor dem Abholen nicht schreibbar: { $reason }
@@ -269,7 +269,7 @@ client-install-download-failed =
        *[other] { $jar } kann nicht von { $uri } heruntergeladen werden: { client-install-reason }
     }
 client-install-mirror-failed = { $mirror }: { client-install-reason }
-client-install-stopped = { client-install-download-failed }; Download angehalten
+client-install-stopped = { client-install-download-failed }; Download abgebrochen
 ## Jeder Fehlschlag eines Mirrors folgt als eigene Zeile, client-install-mirror-failed.
 client-install-all-mirrors-failed =
     { $jar } kann von keinem der { $mirrors ->
@@ -356,11 +356,11 @@ client-check-running =
     } bisher.
 client-check-failed = Prüfung fehlgeschlagen: { client-failure }
 client-check-cancelled = Abgebrochen.
-client-check-stopped-by-reopen = Angehalten: Index neu geöffnet.
+client-check-stopped-by-reopen = Abgebrochen: Index neu geöffnet.
 client-check-indexes =
     { $indexes ->
         [one] { $indexes } Index
-       *[other] { $indexes } Indizes
+       *[other] { $indexes } Indexen
     }
 client-check-ok = OK: keine Probleme in { client-check-indexes } ({ $seconds },{ $tenths } s)
 client-check-bad = BAD: Probleme in { $bad } von { client-check-indexes } ({ $seconds },{ $tenths } s)
@@ -561,7 +561,7 @@ client-query-not-byte = '{ $text }' ist kein Byte: Byte-Vektoren nehmen ganze Za
 
 ## Der Bildschirm der Suche (ADR 0143).
 client-search-cancelled = Abgebrochen.
-client-search-stopped = Angehalten.
+client-search-stopped = Abgebrochen.
 client-search-total =
     { $relation ->
         [at-least] mindestens { $hits } Treffer
@@ -681,24 +681,24 @@ client-analysis-stop-words =
        *[no] { "" }
     }
 client-stop-words-unsupported = Automatische Stoppwörter: { client-analysis-unsupported }
-client-stop-words-index-changed = Angehalten: Index geändert.
-client-stop-words-stopped = Angehalten.
-## Ob die Terme der Analyse im gezeigten Feld sind (ADR 0159): $state ist all, none oder some gefunden,
+client-stop-words-index-changed = Abgebrochen: Index geändert.
+client-stop-words-stopped = Abgebrochen.
+## Ob die Terms der Analyse im gezeigten Feld sind (ADR 0159): $state ist all, none oder some gefunden,
 ## $missing der $terms nachgeschlagenen in keinem Dokument; $partial ist yes, wenn nur die ersten $max.
 client-analysis-in-index =
     { $state ->
-        [all] alle Terme in { $field }
+        [all] alle Terms in { $field }
         [none] kein Term in { $field }
-       *[some] { $missing } von { $terms } Termen nicht in { $field }
+       *[some] { $missing } von { $terms } Terms nicht in { $field }
     }{ $partial ->
-        [yes] { " " }· nur die ersten { $max } Terme
+        [yes] { " " }· nur die ersten { $max } Terms
        *[no] { "" }
     }
 
 ## Der Bildschirm der Terms (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment
 client-terms-walk-start = erster Knoten des Wegs
-client-terms-in-no-document = { $term } in keinem Dokument: benachbarte Terme
+client-terms-in-no-document = { $term } in keinem Dokument: benachbarte Terms
 
 ## Die DocValues eines sortierten Felds mit seinen Terms verglichen (ADR 0167).
 client-terms-doc-values-same = DocValues = Terms
@@ -745,7 +745,7 @@ client-analyzer-decompound-mode-none = keine
 client-analyzer-decompound-mode-discard = verwerfen
 client-analyzer-decompound-mode-mixed = gemischt
 client-analyzer-completion-mode-index = Index
-client-analyzer-completion-mode-query = Abfrage
+client-analyzer-completion-mode-query = Query
 client-analyzer-strength-primary = primär
 client-analyzer-strength-secondary = sekundär
 client-analyzer-strength-tertiary = tertiär
