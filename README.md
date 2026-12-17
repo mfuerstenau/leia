@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://badgen.net/badge/Version/1.2.1/blue" />
+    <img src="https://badgen.net/badge/Version/1.2.3/blue" />
     <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
@@ -111,6 +111,11 @@ An overview of what it does is on its website,
 - The `D` window also proposes removing what no runtime of this leia uses in `runtimes/`, such as
   the jars of an older leia.
 - Without a runtime, leia starts all the same: indexes open only without a reader.
+- Updates: on the first start, the TUI and the GUI ask once whether to check for a newer release
+  at each start. If yes, leia asks GitHub once per start, with no retry; a newer release shows as
+  `↑ leia <version>` in the tab line or a badge in the GUI's title bar, and a failure only in the
+  log. `U` on the start screen or the GUI's Settings switches it; `-Dleia.update.url=` turns it
+  off for one run.
 
 ## The GUI
 
@@ -219,6 +224,7 @@ leia --java /opt/jdk-25 /var/lib/solr/products/data/index
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
 | `N` | on the start screen: the next language, remembered |
+| `U` | on the start screen: check for updates at start, on or off |
 | `L` | show the log; `-` `+` change its level, `y` copies it |
 | `1` … `7` | overview, documents, terms, commits, search, analysis, check |
 | `Backspace` | back to where the last jump came from |
@@ -474,7 +480,7 @@ None has to exist; leia creates nothing until it writes.
 
 | | What's in it | Linux and other Unix: yours | Linux: system-wide | Windows: yours | Windows: system-wide |
 |---|---|---|---|---|---|
-| **config** | `theme`, `themes/`, `language`, `locales/`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
+| **config** | `theme`, `themes/`, `language`, `locales/`, `update-check`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **data** | `runtimes/` | `$XDG_DATA_HOME/leia`, then `~/.local/share/leia` | each entry of `$XDG_DATA_DIRS` plus `/leia` (default `/usr/local/share/leia`, `/usr/share/leia`) | `%LOCALAPPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **state** | `leia.log`, `history` | `$XDG_STATE_HOME/leia`, then `~/.local/state/leia` | none | `%LOCALAPPDATA%\leia` | none |
 | **cache** | `stored-fields/` | `$XDG_CACHE_HOME/leia`, then `~/.cache/leia` | none | `%LOCALAPPDATA%\leia\cache` | none |
@@ -489,6 +495,8 @@ None has to exist; leia creates nothing until it writes.
 - `theme` is read from system-wide folders too, so an administrator can set a default.
 - `mirrors` (a URL and an optional name per line, `#` comments) and `mirror` (the one chosen last
   in the `D` window) are read from system-wide folders too, so an administrator can name a mirror.
+- `update-check` (`yes` or `no`, the answer to the first start's question) is read from
+  system-wide folders too, so an administrator can answer it for everyone.
 - `themes/` merge: leia's, then the system-wide, then yours.
 - `locales/` merge message by message: yours, then the system-wide, then leia's, then English.
 - The GUI keeps its theme, zoom, reduced motion and the last remote hosts in
