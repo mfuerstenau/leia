@@ -268,7 +268,7 @@ With the mouse: a click on a row selects it, on its text too, and a double click
 dragging over a text selects it, and Ctrl+C copies the selection. A right-click on a text offers
 **Copy**, the text in full, even where it is cut short with "…"; on a table's row, **Copy** (the
 cell under the pointer) and **Copy row** (its cells separated by tabs, as a spreadsheet takes them);
-in a report, **Copy line** and **Copy the lines loaded**.
+in a report, **Copy line** and **Copy loaded lines**.
 
 `LEIA_EGUI_DEBUG_KEYS=1` prints on stderr the key events and modifiers egui receives.
 

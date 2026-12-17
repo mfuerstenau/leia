@@ -1111,7 +1111,7 @@ impl PatternsScreen {
                      The log says why.",
                     &[
                         ("Copy details", Variant::Outline),
-                        ("Open the log", Variant::Ghost),
+                        ("Open log", Variant::Ghost),
                     ],
                 ) == Some(1)
                 {

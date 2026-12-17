@@ -82,7 +82,7 @@ impl Words for English {
             Text::OutputFollowStop => "Stop at the lines shown".into(),
             Text::OutputNothingYet => "Nothing yet".into(),
             Text::OutputCopyLine => "Copy line".into(),
-            Text::OutputCopyLoaded => "Copy the lines loaded".into(),
+            Text::OutputCopyLoaded => "Copy loaded lines".into(),
             Text::OutputShownNone => "nothing yet".into(),
             Text::OutputShown { first, last, count } => {
                 format!("lines {first}–{last} of {count}")
