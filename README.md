@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://badgen.net/badge/Version/1.2.3/blue" />
+    <img src="https://badgen.net/badge/Version/1.2.4/blue" />
     <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
