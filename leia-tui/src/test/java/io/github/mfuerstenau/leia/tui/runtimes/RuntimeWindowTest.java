@@ -624,7 +624,7 @@ class RuntimeWindowTest {
             plan(missing("lucene9"));
 
             assertThat(view().state()).isEqualTo(RuntimesWindowState.PLAN_FAILED);
-            assertThat(screen()).contains("Cannot plan the download: ");
+            assertThat(screen()).contains("Can't plan the download: ");
             assertThat(press(KeyCode.ESCAPE)).isInstanceOf(RuntimeWindow.Input.Close.class);
         }
     }

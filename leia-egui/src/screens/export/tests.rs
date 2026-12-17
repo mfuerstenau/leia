@@ -333,7 +333,7 @@ fn hidden_it_runs_on_in_the_jobs_and_blocks_another_export() {
     let job = window.job(tr).expect("in the jobs");
     assert_eq!(job.label, "Exporting document 0");
     assert_eq!(job.detail, "Exporting doc 0: 0 terms and points");
-    assert_eq!(job.link.as_deref(), Some("Show the export"));
+    assert_eq!(job.link.as_deref(), Some("Show export"));
     assert!(!job.done && !job.failed);
 
     window.show_dialog();

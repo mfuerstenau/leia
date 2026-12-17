@@ -126,7 +126,7 @@ tui-key-parser-options = Parser-Optionen
 tui-key-pattern = Muster
 tui-key-pin-segment = Segment anheften
 tui-key-point-format = Punktformat
-tui-key-query = Abfrage
+tui-key-query = Query
 tui-key-quit = beenden
 tui-key-read-again = neu lesen
 tui-key-recall = Recall
@@ -152,9 +152,9 @@ tui-key-sort = sortieren
 tui-key-standard-preset-custom = Standard/Preset/eigener
 tui-key-start-end = Anfang/Ende
 tui-key-stop = abbrechen
-tui-key-stop-filter = Filter anhalten
-tui-key-stop-rebuild = Aufbau anhalten
-tui-key-stop-what-runs-else-quit = Laufendes anhalten, sonst beenden
+tui-key-stop-filter = Filter abbrechen
+tui-key-stop-rebuild = Rekonstruktion abbrechen
+tui-key-stop-what-runs-else-quit = Laufendes abbrechen, sonst beenden
 tui-key-stop-words = Stoppwörter
 tui-key-stored-fields = StoredFields
 tui-key-stored-fields-per-hit = StoredFields je Treffer
@@ -214,19 +214,19 @@ tui-old-lucene-this-index = diesen Index
 tui-marker-no-reader = kein Reader
 tui-marker-no-reader-indexes = kein Reader, { $count ->
     [one] { $count } Index
-   *[other] { $count } Indizes
+   *[other] { $count } Indexe
 }
 tui-marker-old-lucene = Lucene { $major }.x, gelesen mit { $runtime }
 tui-marker-old-lucene-server = Lucene { $major }.x, gelesen mit { $runtime } ({ $server })
 tui-reopened-indexes = { $changed } von { $count ->
     [one] { $count } Index
-   *[other] { $count } Indizes
+   *[other] { $count } Indexen
 }
-tui-reopened-export-stopped = { $reopened }; Export gestoppt
+tui-reopened-export-stopped = { $reopened }; Export abgebrochen
 tui-reopened-rebuilding-filter = { $reopened }; Filter wird neu aufgebaut
 tui-directory-fs = FSDirectory.open (Lucenes Wahl)
 tui-opened-no-reader = keiner: ohne Reader geöffnet, nur Commits (4) und Prüfung (7)
-tui-opened-indexes = Indizes
+tui-opened-indexes = Indexe
 
 ## Ziele des Go-Menüs, der Export, die Analyse eines Werts
 
@@ -286,7 +286,7 @@ tui-search-scan-docs = { $docs ->
 }
 tui-search-scan-title-done = { tui-search-scan-values } in { tui-search-scan-docs } in { $ms } ms
 tui-search-scan-title-running = { tui-search-scan-values } · durchsucht… { $percent } % von { tui-search-scan-docs }
-tui-search-scan-title-stopped = { tui-search-scan-values } bisher · angehalten
+tui-search-scan-title-stopped = { tui-search-scan-values } bisher · abgebrochen
 tui-search-scan-title-first = die ersten { $count } gezeigt
 tui-search-scan-title-timed-out = { $count } abgebrochen
 tui-search-scan-hit-doc = Doc { $doc }
@@ -501,7 +501,7 @@ tui-count-sampled-docs = { $count ->
 ## Die Formulare der Suche: die StoredFields je Treffer, die Optionen des Parsers, Similarity
 ## und Sortierung, More Like This
 
-tui-search-options-title-classic = Optionen des Classic-Parsers
+tui-search-options-title-classic = Optionen des klassischen Parsers
 tui-search-options-title-standard = Optionen des Standard-Parsers
 tui-search-options-fuzzy-max-edits = Fuzzy: max. Edits
 tui-search-options-fuzzy-prefix-length = Fuzzy: Präfixlänge
@@ -758,7 +758,7 @@ tui-analyzer-typed-class-name = Klassennamen
 tui-analyzer-typed-name = Namen
 tui-analyzer-not-loaded = Komponenten nicht geladen; { $key } nimmt den eingegebenen { $typed }.
 tui-analyzer-no-match = Kein Treffer; { $key } nimmt den eingegebenen { $typed }.
-tui-analyzer-pick-preset = Einen Preset-Analyzer wählen
+tui-analyzer-pick-preset = Preset-Analyzer wählen
 tui-analyzer-pick = { $what } wählen
 tui-analyzer-prompt-config-dir = Config-Verzeichnis (leer für keines)
 tui-analyzer-prompt-stop-words = Stoppwörter: Wörter, - für keine, oder @datei (leer für den Standard)
@@ -800,7 +800,7 @@ tui-terms-go-search = { $field } nach dem Term durchsuchen
 tui-terms-go-posting-document = Dokument des Postings
 tui-terms-go-node-document = Dokument des Knotens
 tui-terms-only-search = { $key } sucht nur Terms
-tui-terms-only-seek = { $key } springt nur in Termen
+tui-terms-only-seek = { $key } springt nur in Terms
 tui-terms-only-export = { $key } exportiert nur Terms
 tui-terms-no-fields = Kein Feld hat Postings, Points oder Vektoren.
 tui-terms-field-points = pt { $dimensions }×{ $bytes }
@@ -855,7 +855,7 @@ tui-terms-dv-type = { $type } · { $number }
 tui-terms-dv-count-hint = { $key } zählt die DocValues.
 tui-terms-dv-compare-hint = { $key } vergleicht mit den Terms.
 tui-terms-dv-count = Zählung
-tui-terms-dv-counting = zählt… { $read } Dok. gelesen
+tui-terms-dv-counting = zählt… { $read } Docs gelesen
 tui-terms-dv-failed = fehlgeschlagen: { $error }
 tui-terms-dv-documents = Dok. mit Wert
 tui-terms-dv-several = mit mehreren
@@ -967,7 +967,7 @@ tui-search-hint-doc-values = Mit { $key } einen Wert, mehrere Werte, einen Berei
 tui-search-hint-knn = Mit { $key } eine Dokument-ID oder [Vektor] eingeben, oder { $knn } bei den Dokumenten.
 tui-search-exact-count = exakte Anzahl
 tui-search-count-to-1000 = Anzahl bis 1000
-tui-search-title-classic = Classic-Query · Standardfeld { $field }
+tui-search-title-classic = Klassische Query · Standardfeld { $field }
 tui-search-title-standard = Standard-Query · Standardfeld { $field }
 tui-search-title-term = Term · Feld { $field }
 tui-search-title-like = More Like This, Dokument
@@ -985,7 +985,7 @@ tui-search-type-none = keiner
 tui-search-encoding-hex = Hex
 tui-search-encoding-text = Text
 tui-search-where = wo
-tui-search-filter-hint = { $key } gibt einen Filter in Classic-Syntax ein, Standardfeld { $field }
+tui-search-filter-hint = { $key } gibt einen Filter in klassischer Syntax ein, Standardfeld { $field }
 tui-search-cannot-read-target = Ziel nicht lesbar
 tui-search-cannot-read-values = Werte nicht lesbar
 tui-search-failed = Suche fehlgeschlagen
@@ -1008,14 +1008,14 @@ tui-documents-search-first = Erst suchen
 tui-search-about-regex = Regulärer Ausdruck von Java, gefunden irgendwo in jedem Stored Value, ob Text oder UTF-8-Binärwert, zum Beispiel:
 tui-search-about-regex-slow = Liest jedes Dokument, bei großem Index langsam: { $key } bricht den Scan ab.
 tui-search-about-regex-keys = { $case } ignoriert Groß/Klein · { $deleted } durchsucht auch gelöschte Dokumente · { $fields } wählt die Felder
-tui-search-about-classic = Classic-Syntax, zum Beispiel:
+tui-search-about-classic = Klassische Syntax, zum Beispiel:
 tui-search-about-standard = Standard-Syntax: die klassische, plus Point-Felder, zum Beispiel:
 tui-search-about-standard-points = Point-Felder brauchen den Typ ihrer Werte: { $key } setzt ihn.
 tui-search-about-term = Zeile ist ein Term des Felds, wie er ist: nichts analysiert oder geteilt.
 tui-search-about-doc-values = DocValues: ein Wert, mehrere Werte, ein Bereich oder ein Präfix, zum Beispiel:
 tui-search-about-doc-values-more = Ein Präfix ist für Bytes und steht allein; * passt auf jeden Wert, "kit*" ist ein Wert. Zahlen werden gelesen, wie { $number } sagt, wie { $format } auf dem Dokumente-Bildschirm sie zeigt; { $hex } liest Bytes als Hex. Ein Dokument passt, wenn einer seiner Werte passt. Jeder Wert des Felds wird gelesen, und ein BINARY-Feld wird durchsucht: { $esc } bricht ab.
 tui-search-about-knn = KNN: die Dokumente, deren Vektoren einem Ziel am nächsten sind, zum Beispiel:
-tui-search-about-knn-more = Eine Dokument-ID nimmt den Vektor dieses Dokuments; ein Vektor in Klammern hat die Dimension des Felds, Floats oder Bytes von -128 bis 127. { $k } setzt, wie viele die Graph-Suche findet; { $exact } bewertet stattdessen jedes Dokument mit Vektor, exakt, beste zuerst. { $filter } filtert in Classic-Syntax; { $parser } und { $operator } setzen seine Parser-Optionen und seinen Operator. { $recall } prüft, wie viele der exakt k nächsten die Graph-Suche findet: für das Ziel der Zeile, oder mit leerer Zeile für { $sample } über die Segmente verteilte Dokumente.
+tui-search-about-knn-more = Eine Dokument-ID nimmt den Vektor dieses Dokuments; ein Vektor in Klammern hat die Dimension des Felds, Floats oder Bytes von -128 bis 127. { $k } setzt, wie viele die Graph-Suche findet; { $exact } bewertet stattdessen jedes Dokument mit Vektor, exakt, beste zuerst. { $filter } filtert in klassischer Syntax; { $parser } und { $operator } setzen seine Parser-Optionen und seinen Operator. { $recall } prüft, wie viele der exakt k nächsten die Graph-Suche findet: für das Ziel der Zeile, oder mit leerer Zeile für { $sample } über die Segmente verteilte Dokumente.
 tui-search-about-like = More Like This: die Zeile ist eine Dokument-ID. Seine Terms kommen aus dem Term Vector jedes Felds, oder sonst aus seinen Stored Values, analysiert mit dem Analyzer des Analyse-Bildschirms (6). { $key } wählt die Felder und die Grenzen.
 tui-search-about-like-text = More Like This: die Zeile ist ein Text. Jedes gewählte Feld analysiert ihn mit dem Analyzer des Analyse-Bildschirms (6), und die besten Terms aller Felder bilden die Query. { $key } wählt die Felder und die Grenzen.
 tui-search-like-no-terms-doc = Kein Term des Dokuments hat die Grenzen ({ $key }) passiert, oder seine Felder haben weder Term Vector noch Stored Values.

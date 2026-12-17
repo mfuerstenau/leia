@@ -121,148 +121,158 @@ record Cli(
             Usage: leia [OPTIONS] [INDEX_PATH]
 
             Arguments:
-              [INDEX_PATH]  Lucene index directory to open, or a directory with indexes below it
+              [INDEX_PATH]  Index directory to open, or a directory with indexes below it
 
             Options:
               -j, --java <PATH>
-                      The JVM that runs leia: a java executable or a JDK/JRE directory. Defaults to
-                      $JAVA_HOME/bin/java, then java on PATH
+                      The JVM that runs leia: a java executable or a JDK/JRE directory.
+                      Defaults to $JAVA_HOME/bin/java, then java on PATH
                   --jar <PATH>
-                      A jar with analysis components (char filters, tokenizers, token filters,
-                      analyzers), codecs or formats of its own, such as one of Lucene's analysis
-                      modules, or a directory of such jars. Can be repeated. X adds more while leia
-                      runs
+                      A jar with analysis components (char filters, tokenizers, token
+                      filters, analyzers), codecs or formats, such as one of Lucene's
+                      analysis modules, or a directory of such jars. Repeatable. X adds more
+                      while leia runs
                   --server <PATH>
-                      An Elasticsearch 8 or 9 or OpenSearch 2 or 3 installation, its home or its lib
-                      folder, whose Lucene, codecs and formats read the indexes of its Lucene's
-                      major and the one before, such as the shards in its data folder. Only the jars
-                      directly in lib are loaded. It needs leia's runtime for that Lucene, lucene9
-                      or lucene10, of which only leia's own jars are used. Can be repeated, once per
-                      Lucene major
+                      An Elasticsearch 8 or 9 or OpenSearch 2 or 3 installation, its home or
+                      its lib folder, whose Lucene, codecs and formats read the indexes of
+                      its Lucene's major and the one before, such as the shards in its data
+                      folder. Only the jars directly in lib are loaded. Needs leia's runtime
+                      for that Lucene, lucene9 or lucene10, of which only leia's own jars
+                      are used. Repeatable, once per Lucene major
                   --no-default-jars
-                      Don't load the jars of the default folder: $XDG_CONFIG_HOME/leia/jars, else
-                      ~/.config/leia/jars on Linux, %APPDATA%\\leia\\jars on Windows; only the
-                      user's, never a system-wide folder. Without this flag, they are loaded after
-                      those of --jar. The runtimes, a folder for each Lucene from 3.6 to 10 in the
-                      folder runtimes, are loaded always, before all others; without them, an
-                      index opens only without a reader. D on the start screen downloads them. Each
-                      runtime is taken from the first folder runtimes that has it: the one beside
-                      leia.jar, if there is one, then $XDG_DATA_HOME/leia/runtimes and
+                      Don't load the jars of the default folder: $XDG_CONFIG_HOME/leia/jars,
+                      else ~/.config/leia/jars on Linux, %APPDATA%\\leia\\jars on Windows;
+                      only the user's, never a system-wide folder. Without this flag, they
+                      are loaded after those of --jar. The runtimes, a folder for each
+                      Lucene from 3.6 to 10 in the folder runtimes, are loaded always,
+                      before all others; without them, an index opens only without a reader.
+                      D on the start screen downloads them. Each runtime is taken from the
+                      first folder runtimes that has it: the one beside leia.jar, if there
+                      is one, then $XDG_DATA_HOME/leia/runtimes and
                       ~/.local/share/leia/runtimes on Linux, %LOCALAPPDATA%\\leia\\runtimes on
                       Windows, then the system-wide ones ($XDG_DATA_DIRS/leia/runtimes,
-                      %PROGRAMDATA%\\leia\\runtimes), whose jars are checked against their SHA-256.
-                      Downloads go to the first user folder that can be written
+                      %PROGRAMDATA%\\leia\\runtimes), whose jars are checked against their
+                      SHA-256. Downloads go to the first user folder that can be written
                   --directory <IMPL>
                       The Lucene Directory to read indexes through: fs lets Lucene choose
-                      (MMapDirectory on 64-bit), mmap is MMapDirectory, nio is NIOFSDirectory.
-                      Ctrl+D in the open prompt changes it [default: fs] [possible values: fs, mmap,
-                      nio]
+                      (MMapDirectory on 64-bit), mmap is MMapDirectory, nio is
+                      NIOFSDirectory. Ctrl+D in the open prompt changes it [default: fs]
+                      [possible values: fs, mmap, nio]
                   --no-reader
-                      Open INDEX_PATH without a reader, for an index that a reader can't open: only
-                      its commits can be read. Ctrl+N in the open prompt does the same
+                      Open INDEX_PATH without a reader, for an index that a reader can't
+                      open: only its commits can be read. Ctrl+N in the open prompt does the
+                      same
                   --download-runtimes
                       Install the runtimes of --runtime into the folder runtimes (see
-                      --no-default-jars) without asking, as for a script, then exit: leia's own
-                      jars from leia.jar, Lucene's from Maven Central
-                      (https://repo1.maven.org/maven2/) or a mirror of it, each checked against
-                      its SHA-256; a jar that Maven's local repository or Gradle's cache has is
-                      copied from there instead (-Dleia.download.local=false turns that off). It lists the Lucene jars with their URLs and SHA-256s and the
-                      mirrors, then downloads them; a jar that is there and matches is kept. When a
-                      download fails, it asks on a terminal which mirror to retry from; without
-                      one, it tries the next mirror. Behind a proxy, start it with
+                      --no-default-jars) without asking, as for a script, then exit: leia's
+                      own jars from leia.jar, Lucene's from Maven Central
+                      (https://repo1.maven.org/maven2/) or a mirror of it, each checked
+                      against its SHA-256; a jar in Maven's local repository or Gradle's
+                      cache is copied from there instead (-Dleia.download.local=false turns
+                      that off). Lists the Lucene jars with their URLs and SHA-256s and the
+                      mirrors, then downloads them; a jar that is there and matches is kept.
+                      When a download fails, asks on a terminal which mirror to retry from;
+                      without one, tries the next mirror. Behind a proxy, start it with
                       LEIA_OPTS=-Djava.net.useSystemProxies=true. Takes no other option but
-                      --runtime and --download-url. To choose runtimes instead, start leia and
-                      press D on its start screen
+                      --runtime and --download-url. To choose runtimes instead, start leia
+                      and press D on its start screen
                   --runtime <FOLDER>
-                      With --download-runtimes, a runtime to install: lucene10, lucene9, lucene7,
-                      lucene5 or lucene3. Can be repeated
+                      With --download-runtimes, a runtime to install: lucene10, lucene9,
+                      lucene7, lucene5 or lucene3. Repeatable
                   --download-url <URL>
-                      With --download-runtimes, a mirror of Maven Central to try first, such as
-                      https://maven-central-eu.storage-download.googleapis.com/maven2/. Can be
-                      repeated. After it come the mirrors of the file mirrors in the config folder
-                      ($XDG_CONFIG_HOME/leia, ~/.config/leia, /etc/xdg/leia; %APPDATA%\\leia), one
-                      URL per line, then leia's own list. It must be https; http needs
-                      LEIA_OPTS=-Dleia.download.insecure=true
+                      With --download-runtimes, a mirror of Maven Central to try first, such
+                      as https://maven-central-eu.storage-download.googleapis.com/maven2/.
+                      Repeatable. After it come the mirrors of the file mirrors in the
+                      config folder ($XDG_CONFIG_HOME/leia, ~/.config/leia, /etc/xdg/leia;
+                      %APPDATA%\\leia), one URL per line, then leia's own list. Must be
+                      https; http needs LEIA_OPTS=-Dleia.download.insecure=true
                   --convert <DIR>
-                      Write a copy of INDEX_PATH into DIR, a new folder or an empty one, with the
-                      newer Lucene of --to, once, then exit: postings, norms, doc values, points,
-                      vectors, stored fields and term vectors as they are, without the deleted
-                      documents. The index itself is only read. Goes with --jar, --server,
-                      --no-default-jars and --directory. W on the overview does the same
+                      Write a copy of INDEX_PATH into DIR, a new or empty folder, with the
+                      newer Lucene of --to, then exit: postings, norms, doc values, points,
+                      vectors, stored fields and term vectors as they are, without the
+                      deleted documents. The index itself is only read. Goes with --jar,
+                      --server, --no-default-jars and --directory. W on the overview does
+                      the same
                   --to <FOLDER>
-                      With --convert, the runtime that writes the copy: lucene10, lucene9, lucene7
-                      or lucene5, one no older than the index's newest segment
+                      With --convert, the runtime that writes the copy: lucene10, lucene9,
+                      lucene7 or lucene5, no older than the index's newest segment
                   --segments <HOW>
-                      With --convert: keep, a segment for each, in order, or one, merged at the
-                      end [default: keep] [possible values: keep, one]
+                      With --convert: keep, a segment for each, in order, or one, merged at
+                      the end [default: keep] [possible values: keep, one]
                   --norms <HOW>
-                      With --convert: copy them, or recompute them from each field's length, as the
-                      new Lucene does; recompute is the default for an index created before
-                      Lucene 7 copied to Lucene 7 or later [possible values: copy, recompute]
+                      With --convert: copy them, or recompute them from each field's length,
+                      as the new Lucene does; recompute is the default for an index created
+                      before Lucene 7 copied to Lucene 7 or later [possible values: copy,
+                      recompute]
                   --doc-values <FIELD>:<KIND>[:<NAME>]
-                      With --convert, doc values derived from FIELD's terms, as Lucene's FieldCache
-                      read them for a sort before doc values: KIND is sorted, int, long, float or
-                      double, from text or trie-encoded numbers; a document with several terms
-                      gets the last. Under NAME, a field the index doesn't have, else under FIELD
-                      itself. Can be repeated
+                      With --convert, doc values derived from FIELD's terms, as Lucene's
+                      FieldCache read them for a sort before doc values: KIND is sorted,
+                      int, long, float or double, from text or trie-encoded numbers; a
+                      document with several terms gets the last. Under NAME, a field the
+                      index doesn't have, else under FIELD itself. Repeatable
                   --theme <THEME>
-                      The colours: dark, the terminal's own; light, for a light background; mono,
-                      none at all; nord, the Nord palette, nord-aurora, Nord with Aurora's
-                      accents, solarized-dark and solarized-light, Solarized, and acronym, navy,
-                      blue and lime on white, each on its own background, which needs a terminal
-                      with 24-bit colour; or a theme of your own, <THEME>.theme in
-                      $XDG_CONFIG_HOME/leia/themes or ~/.config/leia/themes, or in a system-wide
-                      config folder such as /etc/xdg/leia/themes. Without it, mono if NO_COLOR is set, else the theme
-                      chosen last with T on the start screen, else dark [possible values: dark,
-                      light, mono, nord, nord-aurora, solarized-dark, solarized-light, acronym, or
-                      a theme of your own]
+                      The colours: dark, the terminal's own; light, for a light background;
+                      mono, none at all; nord, the Nord palette; nord-aurora, Nord with
+                      Aurora's accents; solarized-dark and solarized-light, Solarized;
+                      acronym, navy, blue and lime on white. Those from nord on paint their
+                      own background, which needs a terminal with 24-bit colour. Or a theme
+                      of your own, <THEME>.theme in $XDG_CONFIG_HOME/leia/themes or
+                      ~/.config/leia/themes, or in a system-wide config folder such as
+                      /etc/xdg/leia/themes. Without it, mono if NO_COLOR is set, else the
+                      theme chosen last with T on the start screen, else dark [possible
+                      values: dark, light, mono, nord, nord-aurora, solarized-dark,
+                      solarized-light, acronym, or a theme of your own]
                   --lang <CODE>
-                      The language of the terminal UI: en, English, or de, German, or a language
-                      of your own, a folder <CODE> of .ftl files in $XDG_CONFIG_HOME/leia/locales
-                      or ~/.config/leia/locales (%APPDATA%\\leia\\locales on Windows), or in a
-                      system-wide config folder such as /etc/xdg/leia/locales. de-AT is de.
-                      Without it, the language of LEIA_LANG, else the one saved, else en; a code
-                      that is no language's gives English. --mcp and --rpc take it and ignore it
+                      The language of the terminal UI: en, English, or de, German, or a
+                      language of your own, a folder <CODE> of .ftl files in
+                      $XDG_CONFIG_HOME/leia/locales or ~/.config/leia/locales
+                      (%APPDATA%\\leia\\locales on Windows), or in a system-wide config folder
+                      such as /etc/xdg/leia/locales. de-AT is de. Without it, LEIA_LANG,
+                      else the one saved, else en; an unknown code gives English. --mcp and
+                      --rpc take it and ignore it
                   --write-language <CODE>
-                      Write the template of a language of your own, then exit: leia's English
-                      files, into locales/<CODE> of the config folder ($XDG_CONFIG_HOME/leia,
-                      ~/.config/leia; %APPDATA%\\leia), to translate. CODE is 2 or 3 lower-case
-                      letters, neither en nor de, whose messages a file of yours overrides one by
-                      one. Takes no other option
+                      Write the template of a language of your own, then exit: leia's
+                      English files, into locales/<CODE> of the config folder
+                      ($XDG_CONFIG_HOME/leia, ~/.config/leia; %APPDATA%\\leia), to translate.
+                      CODE is 2 or 3 lower-case letters, neither en nor de, whose messages a
+                      file of yours overrides one by one. Takes no other option
                   --mcp
-                      Serve INDEX_PATH to an MCP client, such as a coding agent, on stdin and
-                      stdout instead of starting the terminal UI: tools that search, show
-                      documents and their whole values, and rebuild the fields that aren't
-                      stored. Without INDEX_PATH, the client opens one with open_index. Goes with
-                      --jar, --server, --no-default-jars and --directory; logs go to leia.log
+                      Serve INDEX_PATH to an MCP client, such as a coding agent, on stdin
+                      and stdout instead of starting the terminal UI: tools that search,
+                      show documents and their whole values, and rebuild the fields that
+                      aren't stored. Without INDEX_PATH, the client opens one with
+                      open_index. Goes with --jar, --server, --no-default-jars and
+                      --directory; logs go to leia.log
                   --mcp-root <PATH>
-                      With --mcp, a directory below which open_index opens indexes; any other
-                      path is refused, also through a symbolic link. Can be repeated. Without it,
-                      open_index opens any path. INDEX_PATH is opened wherever it is
+                      With --mcp, a directory below which open_index opens indexes; any
+                      other path is refused, also through a symbolic link. Repeatable.
+                      Without it, open_index opens any path. INDEX_PATH is opened wherever
+                      it is
                   --mcp-pin
                       With --mcp and INDEX_PATH, serve only that index: the client gets no
                       open_index
                   --rpc
-                      Serve leia's methods to a frontend in another process on stdin and stdout
-                      instead of starting the terminal UI: JSON-RPC 2.0, one request per line,
-                      each a method with its params, answered when it is done. The client opens
-                      an index with openIndex, so it takes no INDEX_PATH. Goes with --jar,
-                      --server and --no-default-jars; logs go to leia.log
+                      Serve leia's methods to a frontend in another process on stdin and
+                      stdout instead of starting the terminal UI: JSON-RPC 2.0, one request
+                      per line, each a method with its params, answered when done. The
+                      client opens an index with openIndex, so it takes no INDEX_PATH. Goes
+                      with --jar, --server and --no-default-jars; logs go to leia.log
               -V, --version
                       Print the version and build of leia, and the Java version in use
               -h, --help
                       Print help
 
-            The log is $XDG_STATE_HOME/leia/leia.log (~/.local/state/leia/leia.log) on Linux,
-            %LOCALAPPDATA%\\leia\\leia.log on Windows, written anew at each start. Its level comes
-            from the JVM option -Dleia.log.level (INFO without it). The environment variable
-            LEIA_OPTS passes options to the JVM, for example LEIA_OPTS=-Dleia.log.level=FINE.
-            L in leia shows the log, and - there lowers its level at once.
+            The log is $XDG_STATE_HOME/leia/leia.log (~/.local/state/leia/leia.log) on
+            Linux, %LOCALAPPDATA%\\leia\\leia.log on Windows, written anew at each start. Its
+            level comes from the JVM option -Dleia.log.level (INFO without it). LEIA_OPTS
+            passes options to the JVM, such as LEIA_OPTS=-Dleia.log.level=FINE. L in leia
+            shows the log, and - there lowers its level at once.
 
-            Which fields the segments of an index store is cached in
+            The fields that each segment of an index stores are cached in
             $XDG_CACHE_HOME/leia/stored-fields (~/.cache/leia/stored-fields) on Linux,
             %LOCALAPPDATA%\\leia\\cache\\stored-fields on Windows: field names and document
-            numbers, never values. -Dleia.cache.dir=<PATH> moves it; an empty path turns it off.
+            numbers, never values. -Dleia.cache.dir=<PATH> moves it; an empty path turns it
+            off.
             """;
 
     Cli {

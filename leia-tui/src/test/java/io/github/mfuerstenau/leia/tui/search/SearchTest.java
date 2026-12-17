@@ -622,7 +622,7 @@ class SearchTest {
 
         search.searchFailed(id, "Cannot search the index: gone");
 
-        assertThat(render(search)).contains("150 hits in 3 ms · cannot read more");
+        assertThat(render(search)).contains("150 hits in 3 ms · can't read more");
         assertThat(press(search, KeyCode.UP)).isEmpty();
         assertThat(press(search, KeyCode.END)).isEmpty();
     }
@@ -768,13 +768,13 @@ class SearchTest {
         press(search, KeyCode.BACKSPACE);
         press(search, KeyCode.BACKSPACE);
         assertThat(press(search, KeyCode.ENTER)).hasValue(new Request.Cancel(List.of(5L)));
-        assertThat(render(search)).contains("Cannot read the values", "'8' is not hex", "category (SORTED) · hex");
+        assertThat(render(search)).contains("Can't read the values", "'8' is not hex", "category (SORTED) · hex");
 
         press(search, '/');
         typed(search, "0");
         assertThat(docValuesOf(press(search, KeyCode.ENTER).orElseThrow()).values())
                 .isPresent();
-        assertThat(render(search)).doesNotContain("Cannot read the values");
+        assertThat(render(search)).doesNotContain("Can't read the values");
     }
 
     @Test
@@ -902,7 +902,7 @@ class SearchTest {
         // f goes on to the byte field, which can't take floats.
         assertThat(press(search, 'f')).isEmpty();
         assertThat(render(search))
-                .contains("KNN · fingerprint (2d byte, euclidean)", "Cannot read the target", "'0.5' is not a byte");
+                .contains("KNN · fingerprint (2d byte, euclidean)", "Can't read the target", "'0.5' is not a byte");
         assertThat(knnOf(line(search, "[1, -2]").orElseThrow()).vector())
                 .hasValue(new KnnVector(VectorEncoding.BYTE, List.of(), List.of((byte) 1, (byte) -2)));
         assertThat(knnOf(press(search, 'F').orElseThrow()).field()).isEqualTo("embedding");

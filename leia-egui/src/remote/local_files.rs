@@ -141,7 +141,7 @@ pub fn create(params: &CreateDirectoryParams, home: Option<&Path>) -> CreateDire
         )),
         Err(e) => refused(message(
             "client-paths-cannot-create",
-            format!("Cannot create {shown}: {e}"),
+            format!("Can't create {shown}: {e}"),
             &[("path", &shown), ("reason", &e.to_string())],
         )),
     }
@@ -290,7 +290,7 @@ fn cannot_list(dir: &Path, e: &std::io::Error) -> Message {
     let path = dir.to_string_lossy().into_owned();
     message(
         "client-paths-cannot-list",
-        format!("Cannot list {path}: {e}"),
+        format!("Can't list {path}: {e}"),
         &[("path", &path), ("reason", &e.to_string())],
     )
 }
@@ -388,7 +388,7 @@ mod tests {
         );
         assert_eq!(message.key, "client-paths-cannot-list");
         assert_eq!(message.args[0].value, "/root/secret");
-        assert!(message.fallback.starts_with("Cannot list /root/secret: "));
+        assert!(message.fallback.starts_with("Can't list /root/secret: "));
     }
 
     fn made(parent: &str, name: &str, home: &Path) -> CreateDirectoryResult {

@@ -760,7 +760,7 @@ class CommitsTest {
         play.press(key(KeyCode.DOWN));
         play.readFailed(0, 3, "Corrupt commit");
 
-        assertThat(render(play, 120, 20)).contains("Cannot read the commit: Corrupt commit");
+        assertThat(render(play, 120, 20)).contains("Can't read the commit: Corrupt commit");
     }
 
     @Test

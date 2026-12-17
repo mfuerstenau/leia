@@ -913,7 +913,7 @@ class DocumentsTest {
         DocumentsPlay documents = documents();
         documents.failed(3, "No document 3 (DOC_NOT_FOUND -32008)");
 
-        assertThat(render(documents, 100, 20)).contains("#3 of 0–4   Cannot read it: No document 3");
+        assertThat(render(documents, 100, 20)).contains("#3 of 0–4   Can't read it: No document 3");
         assertThat(documents.initialRequest()).isEmpty();
         assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(4));
     }
@@ -1069,7 +1069,7 @@ class DocumentsTest {
 
         assertThat(selected(documents)).isEqualTo("extra");
         documents.positionsFailed(1, "extra", new BytesValue("red", false), "broken");
-        assertThat(render(documents, 140, 30)).contains("Fields (4, / seeks)", "cannot read the positions: broken");
+        assertThat(render(documents, 140, 30)).contains("Fields (4, / seeks)", "can't read the positions: broken");
     }
 
     @Test
@@ -1633,7 +1633,7 @@ class DocumentsTest {
         documents.handleKey(key('I'));
         documents.reconstructStarted(1, "id", 7);
         documents.reconstructFailed(7, "Job cancelled");
-        assertThat(render(documents, 140, 50)).contains("cannot rebuild it: Job cancelled");
+        assertThat(render(documents, 140, 50)).contains("can't rebuild it: Job cancelled");
         assertThat(documents.handleKey(key('I'))).contains(new Request.Reconstruct(1, "id", List.of()));
     }
 

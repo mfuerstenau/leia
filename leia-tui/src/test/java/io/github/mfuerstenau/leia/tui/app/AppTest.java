@@ -342,7 +342,7 @@ class AppTest {
 
         assertThat(app.hasIndex()).isFalse();
         assertThat(app.busy()).isFalse();
-        assertThat(render(app)).contains("cannot read the index statistics: no codec Foo", "Add a jar");
+        assertThat(render(app)).contains("can't read the index statistics: no codec Foo", "Add a jar");
     }
 
     @Test
@@ -362,7 +362,7 @@ class AppTest {
                         "standard analyzer",
                         "/ text",
                         "q quit   o open",
-                        "Cannot list the components: down");
+                        "Can't list the components: down");
         // The other screens need an index.
         assertThat(play.key(key('5'))).isEmpty();
         assertThat(render(app)).contains("standard analyzer");
@@ -990,7 +990,7 @@ class AppTest {
         assertThat(app.runtimesLink.failed("runtimes/ can't be written")).isEmpty();
 
         assertThat(TestScreens.render(app::render, 160, 30))
-                .contains("Cannot download runtimes: runtimes/ can't be written")
+                .contains("Can't download runtimes: runtimes/ can't be written")
                 .doesNotContain(" Download runtimes ");
     }
 
@@ -1169,7 +1169,7 @@ class AppTest {
         assertThat(app.handleKey(key('D'))).isEmpty();
 
         assertThat(TestScreens.render(app::render, 160, 30))
-                .contains("Cannot download runtimes: leia doesn't run from leia.jar")
+                .contains("Can't download runtimes: leia doesn't run from leia.jar")
                 .doesNotContain(" Download runtimes ");
     }
 
@@ -2765,7 +2765,7 @@ class AppTest {
         App app = play.app;
         play.key(key('4'));
         play.commitsFailed(0, "unreadable");
-        assertThat(render(app)).contains("Cannot list the commits: unreadable");
+        assertThat(render(app)).contains("Can't list the commits: unreadable");
 
         play.open(stats("/data/other"));
         assertThat(render(app)).contains("4 Commits", "Reading the commits…");
@@ -3012,7 +3012,7 @@ class AppTest {
                 .fail(new RpcException(ErrorCode.INVALID_PARAMS, "Cannot read document 0"));
         play.deliver();
 
-        assertThat(render(play.app)).contains("Cannot read it: ", "Cannot read document 0");
+        assertThat(render(play.app)).contains("Can't read it: ", "Cannot read document 0");
     }
 
     @Test
@@ -3490,7 +3490,7 @@ class AppTest {
                 .getLast()
                 .fail(new RpcException(ErrorCode.INDEX_NOT_READABLE, "gone"));
         play.deliver();
-        assertThat(wide(app)).contains("Cannot list the segments: gone");
+        assertThat(wide(app)).contains("Can't list the segments: gone");
     }
 
     @Test

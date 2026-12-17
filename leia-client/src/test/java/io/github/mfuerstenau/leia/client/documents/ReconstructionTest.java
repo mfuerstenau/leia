@@ -102,7 +102,7 @@ class ReconstructionTest {
         assertThat(new Reconstruction.Failed(Messages.verbatim("gone"))
                         .summary(true, false)
                         .fallback())
-                .isEqualTo("cannot rebuild it: gone");
+                .isEqualTo("can't rebuild it: gone");
 
         ReconstructedField points = new ReconstructedField(
                 "price",

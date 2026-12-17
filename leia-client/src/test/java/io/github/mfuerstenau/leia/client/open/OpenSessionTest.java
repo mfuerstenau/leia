@@ -173,7 +173,7 @@ class OpenSessionTest {
         OpenView view = session.view();
         assertThat(view.state()).isEqualTo(OpenWindowState.FORM);
         assertThat(view.error().map(Message::fallback))
-                .hasValue("cannot read the index statistics: no codec Foo (MISSING_CODEC -32014)");
+                .hasValue("can't read the index statistics: no codec Foo (MISSING_CODEC -32014)");
         assertThat(view.errorCode()).hasValue(ErrorCode.MISSING_CODEC);
         assertThat(view.offerNoReader()).isFalse();
         assertThat(view.indexClosed()).isTrue();

@@ -7,7 +7,7 @@ from the TUI's review of 2026-12-07.
 
 German is written as microcopy, a terse functional language (decided 2026-12-07):
 
-- **Status and outcome:** a noun and a participle, without an article or an auxiliary: "Kopie angehalten",
+- **Status and outcome:** a noun and a participle, without an article or an auxiliary: "Kopie abgebrochen",
   "Export fehlgeschlagen", "Index ohne Reader geöffnet".
 - **Errors:** as short as the meaning allows: "Term nicht gefunden", "Index nicht lesbar", "Pfad nicht absolut:
   { $path }", "Lesen der Postings fehlgeschlagen".

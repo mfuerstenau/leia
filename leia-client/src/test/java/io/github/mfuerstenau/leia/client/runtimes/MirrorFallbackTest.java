@@ -65,7 +65,7 @@ class MirrorFallbackTest {
 
         assertThat(status).isZero();
         assertInstalled("lucene7");
-        assertThat(error()).contains("cannot connect", "(Down)");
+        assertThat(error()).contains("can't connect", "(Down)");
         assertThat(output()).contains("lucene7/lucene-core-7.7.3.jar: downloaded, ", ", from Second");
         assertThat(output()).doesNotContainPattern("downloaded, .*, from Down");
     }
@@ -120,7 +120,7 @@ class MirrorFallbackTest {
         assertThat(status).isEqualTo(1);
         assertThat(error())
                 .contains(
-                        "leia: cannot download lucene-core-7.7.3.jar from any of 2 mirrors\n",
+                        "leia: can't download lucene-core-7.7.3.jar from any of 2 mirrors\n",
                         "HTTP 404 (First)",
                         "HTTP 404 (Second)");
         assertThat(output()).contains("lucene7: failed: ", "lucene5: installed");
@@ -179,7 +179,7 @@ class MirrorFallbackTest {
                 .isInstanceOfSatisfying(RuntimeInstall.Result.Failed.class, failed -> {
                     assertThat(failed.message().key()).isEqualTo("client-install-all-mirrors-failed");
                     assertThat(Messages.english(failed.message()))
-                            .isEqualTo("cannot download lucene-core-7.7.3.jar from any of 2 mirrors");
+                            .isEqualTo("can't download lucene-core-7.7.3.jar from any of 2 mirrors");
                     assertThat(failed.details())
                             .extracting(Messages::english)
                             .containsExactly("First: HTTP 404", "Second: HTTP 404");

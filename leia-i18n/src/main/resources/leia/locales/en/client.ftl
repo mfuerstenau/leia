@@ -232,22 +232,22 @@ client-export-document-exported = Exported document { $doc } to { $path }
 client-export-file-exists = File exists: { $path }
 client-export-not-absolute = The path must be absolute: { $path }
 client-export-no-directory = No such directory: { $path }
-client-export-cannot-resolve = Cannot resolve { $path }: { $reason }
+client-export-cannot-resolve = Can't resolve { $path }: { $reason }
 client-export-index-directory = Not writing into the index directory { $path }: leia never changes an index
 client-export-symbolic-link = Not writing through a symbolic link: { $path }
 client-export-is-directory = Is a directory: { $path }
-client-export-cannot-create = Cannot create { $path }: { $reason }
-client-export-cannot-write = Cannot write { $path }: { $reason }
+client-export-cannot-create = Can't create { $path }: { $reason }
+client-export-cannot-write = Can't write { $path }: { $reason }
 client-export-no-such-file = No such file or directory
 
 ## A folder listed or made for a path browser (ADR 0156); $reason is the OS's, or
 ## client-export-no-such-file.
-client-paths-cannot-list = Cannot list { $path }: { $reason }
+client-paths-cannot-list = Can't list { $path }: { $reason }
 client-paths-bad-name = Not a folder's name: “{ $name }”
 client-paths-no-folder = No such folder: { $path }
 client-paths-index-folder = Not in the index folder { $path }: leia never changes an index
 client-paths-exists = Already there: { $path }
-client-paths-cannot-create = Cannot create { $path }: { $reason }
+client-paths-cannot-create = Can't create { $path }: { $reason }
 
 ## The runtimes' install (ADR 0080, ADR 0124, ADR 0133, ADR 0148). $folder is a runtime's folder,
 ## such as lucene9; $error is the JDK's.
@@ -268,34 +268,34 @@ client-install-reason =
         [no-answer] no answer within { $seconds } s
         [no-bytes] no bytes for { $seconds } s
         [failed] failed
-        [connect] cannot connect
-        [connect-detail] cannot connect: { $detail }
+        [connect] can't connect
+        [connect-detail] can't connect: { $detail }
         [mismatch] doesn't match: { $size } bytes with SHA-256 { $sha256 }, expected { $expected-size } bytes with SHA-256 { $expected-sha256 }
        *[other] { $detail }
     }
 client-install-download-failed =
     { $reason ->
         [mismatch] the download of { $jar } from { $uri } { client-install-reason }
-       *[other] cannot download { $jar } from { $uri }: { client-install-reason }
+       *[other] can't download { $jar } from { $uri }: { client-install-reason }
     }
 client-install-mirror-failed = { $mirror }: { client-install-reason }
 client-install-stopped = { client-install-download-failed }; the download was stopped
 ## Each mirror's failure follows as a line of its own, client-install-mirror-failed.
 client-install-all-mirrors-failed =
-    cannot download { $jar } from any of { $mirrors ->
+    can't download { $jar } from any of { $mirrors ->
         [one] { $mirrors } mirror
        *[other] { $mirrors } mirrors
     }
-client-install-cannot-create = cannot create { $path }, so runtimes/ isn't writable: { $error }
+client-install-cannot-create = can't create { $path }, so runtimes/ isn't writable: { $error }
 client-install-lacks-resource = leia.jar lacks { $name }; --download-runtimes works only from a complete leia.jar
-client-install-cannot-read-resource = cannot read { $name } from leia.jar: { $error }
-client-install-cannot-read-list = cannot read the list of { $folder }/{ $name }: { $error }
+client-install-cannot-read-resource = can't read { $name } from leia.jar: { $error }
+client-install-cannot-read-list = can't read the list of { $folder }/{ $name }: { $error }
 client-install-no-list = { $folder }/{ $name } in leia.jar has no { $list }
-client-install-cannot-write = cannot write { $path }: { $error }
-client-install-cannot-download-to = cannot download { $jar } from { $uri } to { $path }: { $error }
+client-install-cannot-write = can't write { $path }: { $error }
+client-install-cannot-download-to = can't download { $jar } from { $uri } to { $path }: { $error }
 client-install-interrupted = interrupted while downloading { $jar } from { $uri }
-client-install-cannot-remove-old = cannot remove the old jars of { $path }: { $error }
-client-install-cannot-read = cannot read { $path }: { $error }
+client-install-cannot-remove-old = can't remove the old jars of { $path }: { $error }
+client-install-cannot-read = can't read { $path }: { $error }
 ## Why a file of runtimes/ is unused (ADR 0133).
 client-install-unlisted = not in the list of { $adapter }
 client-install-unfinished = an unfinished download
@@ -306,8 +306,8 @@ client-install-not-below =
         [folder] a folder
        *[file] a file
     } of { $dir }, and isn't removed
-client-install-cannot-remove = cannot remove { $path }: { $error }
-client-install-cannot-remove-any = cannot remove: { $error }
+client-install-cannot-remove = can't remove { $path }: { $error }
+client-install-cannot-remove-any = can't remove: { $error }
 client-install-not-a-file = { $path } isn't a file any longer, and isn't removed
 client-install-folder-changed = { $path } doesn't hold only a runtime's jars any longer, and isn't removed
 
@@ -328,7 +328,7 @@ client-mirror-left-out =
         [property] -Dleia.download.url: { client-mirror-problem }
         [option] --download-url: { client-mirror-problem }
         [file] { $file }, line { $line }: { client-mirror-problem }
-       *[unreadable] cannot read { $file }: { $error }
+       *[unreadable] can't read { $file }: { $error }
     }
 
 ## The runtimes window (ADR 0148). A frontend adds the keys that help on to a hint.
@@ -349,11 +349,11 @@ client-runtimes-loaded-version = Loaded { $folder } (Lucene { $version })
 client-runtimes-restart = { $folder }: restart leia to load it, since jars are loaded already
 client-runtimes-refused = Refused { $folder }: { $problem }
 client-runtimes-incomplete = { $folder } is still incomplete: { $problem } is missing
-client-runtimes-load-failed = Cannot load the runtimes: { client-failure }
+client-runtimes-load-failed = Can't load the runtimes: { client-failure }
 
 ## The check screen (ADR 0146). $seconds and $tenths make a duration, such as 2.5 s.
 client-check-listing = Listing the segments…
-client-check-listing-failed = Cannot list the segments: { client-failure }
+client-check-listing-failed = Can't list the segments: { client-failure }
 client-check-idle =
     Lucene's CheckIndex reports what is broken; it writes nothing, and works without a reader. { $levels ->
         [yes] Levels: 1 checksums, 2 integrity, 3 slow.
@@ -451,7 +451,7 @@ client-commits-disk-unsized = { $count ->
     }
 
 ## The open window (ADR 0150).
-client-open-stats-failed = cannot read the index statistics: { client-failure }
+client-open-stats-failed = can't read the index statistics: { client-failure }
 
 ## The documents screen (ADR 0142). $segment is a segment's name, $field a field's.
 client-documents-left-segment = left segment { $segment }
@@ -544,7 +544,7 @@ client-rebuild-points =
        *[other] { $points } points
     }
 client-rebuild-failed =
-    cannot rebuild it: { $reason ->
+    can't rebuild it: { $reason ->
         [nothing] { client-rebuild-nothing }
         [text] { $text }
        *[failure] { client-failure }
@@ -668,7 +668,7 @@ client-analysis-unsupported =
     { $reason ->
         [no-index] needs an index opened with a reader
         [needs-reader] needs a reader
-        [cannot-read-fields] cannot read the index's fields
+        [cannot-read-fields] can't read the index's fields
         [lucene] not for Lucene { $major }.x
        *[this-index] not for this index
     }
@@ -773,11 +773,11 @@ client-analysis-fields-own = { $count ->
 
 ## What is wrong with a value typed into the analyzer's form (AnalyzerSettings.parse*); $min and $max
 ## are the bounds of a whole number
-client-analyzer-input-word-file = Write the word list file's path after @.
-client-analyzer-input-stem-file = Write the dictionary file's path after @.
-client-analyzer-input-stem-pair = Write each override as word=stem.
-client-analyzer-input-whole-number = Write a whole number from { $min } to { $max }.
-client-analyzer-input-shingle-size = Write the size as min-max, such as 2-3, both at least 2.
+client-analyzer-input-word-file = Enter the word list file's path after @.
+client-analyzer-input-stem-file = Enter the dictionary file's path after @.
+client-analyzer-input-stem-pair = Enter each override as word=stem.
+client-analyzer-input-whole-number = Enter a whole number from { $min } to { $max }.
+client-analyzer-input-shingle-size = Enter the size as min-max, such as 2-3, both at least 2.
 
 ## A list sorted whole in the client (ADR 0170).
 
