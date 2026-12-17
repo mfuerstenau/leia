@@ -443,7 +443,7 @@ Used by: cursor-icon 1.2.0
 
 ### Apache License 2.0
 
-Used by: as-raw-xcb-connection 1.0.1, kurbo 0.13.1, nohash-hasher 0.2.0, polycool 0.4.0, siphasher 1.0.4, static_assertions 1.1.0, utf8_iter 1.1.0, utf_types 1.0.0, x11rb-protocol 0.13.2, x11rb 0.13.2
+Used by: as-raw-xcb-connection 1.0.1, kurbo 0.13.1, nohash-hasher 0.2.0, polycool 0.4.0, siphasher 1.0.5, static_assertions 1.1.0, utf8_iter 1.1.0, utf_types 1.0.0, x11rb-protocol 0.13.2, x11rb 0.13.2
 
 ```text
 
@@ -1719,7 +1719,7 @@ Used by: web-time 1.1.0
 
 ### Apache License 2.0
 
-Used by: moxcms 0.8.1, pxfm 0.1.30
+Used by: moxcms 0.8.2, pxfm 0.2.2
 
 ```text
                                  Apache License
@@ -2137,7 +2137,7 @@ Used by: codespan-reporting 0.13.1, self_cell 1.3.0, sys-locale 0.3.2
 
 ### Apache License 2.0
 
-Used by: toml_datetime 1.1.3+spec-1.1.0, toml_edit 0.25.21+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0
+Used by: toml_datetime 1.1.3+spec-1.1.0, toml_edit 0.25.22+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0
 
 ```text
                                  Apache License
@@ -3592,7 +3592,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: ahash 0.8.15, arrayvec 0.7.9, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-signal 0.2.14, async-task 4.8.0, atomic-waker 1.1.2, bitflags 2.13.2, blocking 1.7.0, cfg-if 1.0.5, concurrent-queue 2.5.0, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener-strategy 0.5.4, event-listener 5.4.2, fastrand 2.5.0, fixedbitset 0.5.9, flate2 1.1.11, fontique 0.13.0, form_urlencoded 1.2.3, futures-lite 2.7.0, gethostname 1.1.0, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.2, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, lock_api 0.4.14, log 0.4.35, num-traits 0.2.19, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.2, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.12.0, pollster 1.0.3, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustix 0.38.44, rustix 1.1.6, scoped-tls 1.0.1, scopeguard 1.2.0, signal-hook-registry 1.4.8, smallvec 1.16.6, smol_str 0.2.2, stable_deref_trait 1.2.1, tempfile 3.27.0, ttf-parser 0.25.1, unicode-properties 0.1.5, unicode-segmentation 1.13.3, unicode-width 0.2.3, url 2.5.9, uuid 1.29.3, wl-clipboard-rs 0.9.5
+Used by: ahash 0.8.17, arrayvec 0.7.9, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.6.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, bitflags 2.13.2, blocking 1.7.0, cfg-if 1.0.5, concurrent-queue 2.5.0, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener-strategy 0.5.4, event-listener 5.4.2, fastrand 2.5.0, fixedbitset 0.5.9, flate2 1.1.11, fontique 0.13.0, form_urlencoded 1.2.3, futures-lite 2.7.0, gethostname 1.1.0, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.2, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.15.0, itertools 0.15.0, khronos-egl 6.0.0, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, lock_api 0.4.14, log 0.4.35, num-traits 0.2.19, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.2, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.12.0, pollster 1.0.3, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustix 0.38.44, rustix 1.1.6, scoped-tls 1.0.1, scopeguard 1.2.0, signal-hook-registry 1.4.9, smallvec 1.16.6, smol_str 0.2.2, stable_deref_trait 1.2.1, tempfile 3.27.0, ttf-parser 0.25.1, unicode-properties 0.1.5, unicode-segmentation 1.14.0, unicode-width 0.2.3, url 2.5.9, uuid 1.29.3, wl-clipboard-rs 0.9.5
 
 ```text
                               Apache License
@@ -4208,7 +4208,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: getrandom 0.3.4, getrandom 0.4.3
+Used by: getrandom 0.3.4, getrandom 0.4.4
 
 ```text
                               Apache License
@@ -6040,7 +6040,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: leia-egui 1.3.0-SNAPSHOT, leia-widgets 1.3.0-SNAPSHOT, ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, accesskit 0.25.2, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_unix 0.24.1, accesskit_windows 0.35.2, accesskit_winit 0.34.2, allocator-api2 0.2.22, anyhow 1.0.105, arboard 3.7.0, async-trait 0.1.92, color 0.3.3, document-features 0.2.12, ecolor 0.38.0, eframe 0.38.0, egui-wgpu 0.38.0, egui-winit 0.38.0, egui 0.38.0, egui_system_font_provider 0.38.0, emath 0.38.0, epaint 0.38.0, epaint_default_fonts 0.38.0, fdeflate 0.3.7, fearless_simd 1.3.0, fearless_simd_macros 0.1.0, glifo 0.5.0, guillotiere 0.7.0, half 2.7.1, image 0.25.10, itoa 1.0.19, libc 0.2.191, linebender_resource_handle 0.1.1, litrs 1.1.0, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga-types 30.0.2, naga 30.0.2, owned_ttf_parser 0.25.1, pin-project-lite 0.2.19, proc-macro2 1.0.107, profiling 1.0.18, quote 1.0.47, range-alloc 0.1.5, raw-window-handle 0.6.2, rustc-hash 2.1.3, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.157, serde_repr 0.1.21, spirv 0.4.0+sdk-1.4.341.0, syn 2.0.119, syn 3.0.10, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thiserror 1.0.69, thiserror 2.0.21, type-map 0.5.1, unicode-ident 1.0.27, vello_common 0.4.0, vello_cpu 0.4.0, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-core 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, wgpu 30.0.2
+Used by: leia-egui 1.3.0-SNAPSHOT, leia-widgets 1.3.0-SNAPSHOT, ab_glyph 0.2.33, ab_glyph_rasterizer 0.1.10, accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3, accesskit_unix 0.24.2, accesskit_windows 0.35.3, accesskit_winit 0.34.3, allocator-api2 0.2.22, anyhow 1.0.105, arboard 3.7.0, async-trait 0.1.92, color 0.3.3, document-features 0.2.12, ecolor 0.38.1, eframe 0.38.1, egui-wgpu 0.38.1, egui-winit 0.38.1, egui 0.38.1, egui_system_font_provider 0.38.1, emath 0.38.1, epaint 0.38.1, epaint_default_fonts 0.38.1, fdeflate 0.3.7, fearless_simd 1.3.0, fearless_simd_macros 0.1.0, glifo 0.5.0, guillotiere 0.7.0, half 2.7.1, image 0.25.10, itoa 1.0.19, libc 0.2.191, linebender_resource_handle 0.1.1, litrs 1.1.0, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga-types 30.0.2, naga 30.0.2, owned_ttf_parser 0.25.3, pin-project-lite 0.2.19, proc-macro2 1.0.107, profiling 1.0.18, quote 1.0.47, range-alloc 0.1.5, raw-window-handle 0.6.2, rustc-hash 2.1.5, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, spirv 0.4.0+sdk-1.4.341.0, syn 2.0.119, syn 3.0.10, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thiserror 1.0.69, thiserror 2.0.21, type-map 0.5.1, unicode-ident 1.0.27, vello_common 0.4.0, vello_cpu 0.4.0, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-core 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, wgpu 30.0.2
 
 ```text
 Apache License
@@ -6224,7 +6224,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Boost Software License 1.0
 
-Used by: clipboard-win 5.4.3
+Used by: clipboard-win 5.5.0
 
 ```text
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -6541,7 +6541,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: tracing-attributes 0.1.31, tracing-core 0.1.36, tracing 0.1.44
+Used by: tracing-attributes 0.1.32, tracing-core 0.1.37, tracing 0.1.45
 
 ```text
 Copyright (c) 2019 Tokio Contributors
@@ -6601,7 +6601,7 @@ THE SOFTWARE.
 
 ### MIT License
 
-Used by: calloop-wayland-source 0.3.0, calloop-wayland-source 0.4.1
+Used by: calloop-wayland-source 0.3.0, calloop-wayland-source 0.4.2
 
 ```text
 Copyright (c) 2023 Kirill Chibisov
@@ -7031,7 +7031,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: tracing-core 0.1.36
+Used by: tracing-core 0.1.37
 
 ```text
 The MIT License (MIT)
@@ -7088,7 +7088,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: byteorder-lite 0.1.0, memchr 2.8.3
+Used by: byteorder-lite 0.1.0, memchr 2.8.4
 
 ```text
 The MIT License (MIT)
@@ -7267,7 +7267,7 @@ THE SOFTWARE.
 
 ### SIL Open Font License 1.1
 
-Used by: epaint_default_fonts 0.38.0
+Used by: epaint_default_fonts 0.38.1
 
 ```text
 This Font Software is licensed under the SIL Open Font License,
@@ -7367,7 +7367,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### Ubuntu Font Licence v1.0
 
-Used by: epaint_default_fonts 0.38.0
+Used by: epaint_default_fonts 0.38.1
 
 ```text
 -------------------------------

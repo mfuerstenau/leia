@@ -792,7 +792,7 @@ public final class Documents {
         for (DocumentsJump jump : view.jumps()) {
             words.text(jump.does()).ifPresent(does -> jumps.add(new GoMenu.Target(letter(jump.kind()), does)));
         }
-        return jumps;
+        return List.copyOf(jumps);
     }
 
     /**
@@ -1533,7 +1533,7 @@ public final class Documents {
         for (int v = 0; v < field.stored().size(); v++) {
             lines.addAll(storedValueLines(field.stored().get(v), v, matches));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /**
@@ -1593,7 +1593,7 @@ public final class Documents {
         for (String text : docValueTexts(values, numbers)) {
             lines.add(Line.from("  " + text));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** The field's vector, for a field with vectors. */
@@ -1606,7 +1606,7 @@ public final class Documents {
         Optional<KnnVector> knnVector = field.vector();
         if (knnVector.isEmpty()) {
             lines.add(labelled(words.t("common-column-vector"), "-"));
-            return lines;
+            return List.copyOf(lines);
         }
         KnnVector vector = knnVector.get();
         lines.add(labelled(
@@ -1618,7 +1618,7 @@ public final class Documents {
                                 Arg.text("nearest", "N"),
                                 Arg.text("node", "T"))));
         lines.addAll(vectorLines(vector));
-        return lines;
+        return List.copyOf(lines);
     }
 
     private List<Line> termVectorLines(
@@ -1646,7 +1646,7 @@ public final class Documents {
                     words.counted("common-count-terms", termVector.terms().size())));
             lines.addAll(termLines(termVector.terms(), true));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /**
@@ -1681,7 +1681,7 @@ public final class Documents {
                                 + " (t)"
                         : summary));
         rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** The terms and the points that a rebuild found. */

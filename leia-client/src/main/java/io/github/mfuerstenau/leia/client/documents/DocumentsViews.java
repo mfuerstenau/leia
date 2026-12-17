@@ -192,7 +192,7 @@ public final class DocumentsViews {
                     model.matchesIn(field.name()).isPresent(),
                     normLength(model, field)));
         }
-        return rows;
+        return List.copyOf(rows);
     }
 
     /** The field lengths the norm of the shown document's {@code field} stands for. */

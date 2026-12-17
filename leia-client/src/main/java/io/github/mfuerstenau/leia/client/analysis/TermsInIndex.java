@@ -124,7 +124,7 @@ final class TermsInIndex {
         for (Token token : tokens) {
             all.add(found.getOrDefault(token.term(), -1));
         }
-        return all;
+        return List.copyOf(all);
     }
 
     /** The check as the view shows it; empty without one. */

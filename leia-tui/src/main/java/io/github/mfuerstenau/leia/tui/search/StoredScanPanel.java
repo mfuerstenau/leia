@@ -232,7 +232,7 @@ public final class StoredScanPanel {
                     + words.t(
                             "tui-search-scan-timed-out-more", Arg.number("count", result.timedOutValues() - listed))));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** {@code field[index]} of a hit. */

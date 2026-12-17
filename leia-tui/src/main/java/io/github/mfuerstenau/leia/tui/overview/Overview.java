@@ -675,7 +675,7 @@ public final class Overview {
                     indent + words.t("tui-overview-more", Arg.number("count", index.size() - SUMMARY_SCHEMA)),
                     warning));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /**

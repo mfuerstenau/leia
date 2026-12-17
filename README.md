@@ -164,7 +164,7 @@ leia-gui --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/.ssh
 | `lucene5` | 5.5.5 | 4.x, 5.x |
 | `lucene7` | 7.7.3 | 6.x, 7.x |
 | `lucene9` | 9.12.3 | 8.x, also once 9.x wrote to them |
-| `lucene10` | 10.6.0 | 9.x, 10.x, and an unknown version |
+| `lucene10` | 10.6.1 | 9.x, 10.x, and an unknown version |
 
 The newest commit decides which runtime opens an index. What each one can do:
 [`docs/runtimes.md`](docs/runtimes.md).
@@ -292,7 +292,7 @@ leia --convert /data/products-lucene10 --to lucene10 /data/products
 
 Lucene's other analysis modules and their dependencies:
 
-| Module | Jars (Lucene 10.6.0) |
+| Module | Jars (Lucene 10.6.1) |
 |---|---|
 | ICU | `org.apache.lucene:lucene-analysis-icu`, `com.ibm.icu:icu4j:77.1` |
 | Japanese | `org.apache.lucene:lucene-analysis-kuromoji` |

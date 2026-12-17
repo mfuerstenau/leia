@@ -567,7 +567,7 @@ public final class Analysis {
                             Arg.text("field", name)),
                     Form.muted()));
         }
-        return lines;
+        return List.copyOf(lines);
     }
 
     /** How many other fields have analyzers of their own, and the auto stop words. */

@@ -1328,7 +1328,7 @@ public final class RuntimeResults {
             }
             fields.add(field);
         }
-        return fields;
+        return List.copyOf(fields);
     }
 
     /**

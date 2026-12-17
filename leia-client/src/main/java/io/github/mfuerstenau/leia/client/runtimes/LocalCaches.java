@@ -238,6 +238,6 @@ public final class LocalCaches {
             // A cache that can't be read has nothing to give.
         }
         found.sort(null);
-        return found;
+        return List.copyOf(found);
     }
 }

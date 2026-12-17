@@ -2271,7 +2271,7 @@ public final class App {
         if (searchesTerms() && search != null) {
             jumps.add(new GoMenu.Target(Jump.SEARCH, words.t("tui-go-search-term")));
         }
-        return jumps;
+        return List.copyOf(jumps);
     }
 
     /** {@code g t} and {@code g s} on the overview: the selected top term's docs, or a search for it. */
