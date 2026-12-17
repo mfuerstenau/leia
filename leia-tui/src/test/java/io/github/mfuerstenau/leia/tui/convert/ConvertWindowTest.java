@@ -167,7 +167,7 @@ class ConvertWindowTest {
         assertThat(play.render())
                 .contains(
                         "Wrote 10 documents in 2 segments with Lucene 10.6.0 to /data/index-lucene10",
-                        "Enter open the copy   Esc close");
+                        "Enter open copy   Esc close");
         assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Open("/data/index-lucene10"));
         assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Input.Close());
     }
